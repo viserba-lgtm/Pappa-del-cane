@@ -3,7 +3,7 @@
   "short_name": "Pappa",
   "description": "Il piano BARF del nutrizionista, condiviso in famiglia",
   "lang": "it",
-  "start_url": "./#/adesso",
+  "start_url": "./#adesso",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f6f3ee",

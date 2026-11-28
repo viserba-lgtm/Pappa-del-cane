@@ -3,14 +3,21 @@
   --brand: #2f6b4f; --brand-ink: #ffffff; --ok: #2f7d4a; --warn-bg: #fff3d6; --warn: #7a5200;
   --chip: #eef1ec; --tag: #e7efe9; --today: #eaf4ee;
   --fs: 18px; --radius: 16px;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #141714; --card: #1e221f; --ink: #eef1ec; --muted: #a5ada6; --line: #2f3530;
     --brand: #5fb38a; --brand-ink: #0d1a12; --ok: #4fb072; --warn-bg: #3a2f14; --warn: #ffd88a;
     --chip: #2a302b; --tag: #24332a; --today: #1f3328;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+    --bg: #141714; --card: #1e221f; --ink: #eef1ec; --muted: #a5ada6; --line: #2f3530;
+    --brand: #5fb38a; --brand-ink: #0d1a12; --ok: #4fb072; --warn-bg: #3a2f14; --warn: #ffd88a;
+    --chip: #2a302b; --tag: #24332a; --today: #1f3328;
+  color-scheme: dark;
 }
 html.simple { --fs: 22px; }
 * { box-sizing: border-box; }
@@ -20,7 +27,7 @@ body {
   padding: env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom));
   -webkit-text-size-adjust: 100%;
 }
-main { max-width: 640px; margin: 0 auto; padding: 0 16px; }
+main { max-width: 640px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 h1 { font-size: 1.6em; margin: .6em 0 .1em; }
 h2 { font-size: 1.45em; margin: .1em 0; }
 h3 { font-size: 1.05em; margin: .2em 0 .6em; }
@@ -125,3 +132,9 @@ table.week { width: 100%; border-collapse: collapse; font-size: .85em; }
 
 html.simple .items .g { font-size: 1.25em; }
 html.simple .big { min-height: 80px; }
+
+.ask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 30; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.ask-box { background: var(--card); color: var(--ink); border-radius: var(--radius); padding: 18px; width: 100%; max-width: 480px; }
+.ask-box p { margin: 0 0 8px; font-weight: 600; }
+.ask-btns { display: flex; gap: 10px; }
+.ask-btns > * { flex: 1; margin: 0; min-height: 56px; }

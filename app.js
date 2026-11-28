@@ -41,7 +41,23 @@ const route = () => {
   const [path, qs] = h.split('?');
   return { path: path || 'adesso', q: Object.fromEntries(new URLSearchParams(qs || '')) };
 };
-const go = (p) => { location.hash = '#/' + p; };
+const go = (p) => { location.hash = '#' + p; };
+
+// conferma dentro la pagina (i dialoghi del browser non funzionano ovunque)
+function ask(msg, yes = 'Sì', no = 'No') {
+  return new Promise((resolve) => {
+    const d = document.createElement('div');
+    d.className = 'ask';
+    d.innerHTML = `<div class="ask-box" role="dialog" aria-modal="true"><p>${esc(msg)}</p>
+      <div class="ask-btns"><button class="sec" data-a="0">${esc(no)}</button><button class="big ok" data-a="1">${esc(yes)}</button></div></div>`;
+    d.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-a]'); if (!b && e.target !== d) return;
+      e.stopPropagation(); d.remove(); resolve(b?.dataset.a === '1');
+    });
+    document.body.appendChild(d);
+    d.querySelector('[data-a="1"]').focus();
+  });
+}
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -134,8 +150,8 @@ function viewAdesso() {
 
 function exampleBanner() {
   const b = [];
-  if (state.plan.isExample) b.push(`<div class="banner">Piano di <b>esempio</b> preso dalla prima fase del piano di Weed. Controllalo nella scheda <a href="#/piano">Piano</a>.</div>`);
-  if (state.store.mode === 'local') b.push(`<div class="banner muted">Modalità prova: i dati restano solo su questo telefono. Per condividerli serve il collegamento (vedi LEGGIMI).</div>`);
+  if (state.plan.isExample) b.push(`<div class="banner">Piano di <b>esempio</b> preso dalla prima fase del piano di Weed. Controllalo nella scheda <a href="#piano">Piano</a>.</div>`);
+  if (state.store.mode === 'local') b.push(`<div class="banner muted">Versione di prova: per ora i dati restano solo su questo telefono.</div>`);
   return b.join('');
 }
 
@@ -266,7 +282,7 @@ function viewPiano() {
 // --- famiglia / impostazioni ---
 function viewFamiglia() {
   const cloud = state.store.mode === 'cloud';
-  const link = cloud && state.family ? `${location.origin}${location.pathname}#/unisciti?f=${state.family.id}&c=${state.family.code}` : '';
+  const link = cloud && state.family ? `${location.origin}${location.pathname}#unisciti?f=${state.family.id}&c=${state.family.code}` : '';
   return header('Famiglia', cloud ? esc(state.family?.name || '') : 'Modalità prova') + `
     <section class="card"><h3>Su questo telefono</h3>
       <label>Il tuo nome <input id="me-name" value="${esc(state.me.name)}"></label>
@@ -332,7 +348,7 @@ function render() {
   app.innerHTML = views[path]();
   app.dataset.view = path;
   window.scrollTo(0, y);
-  $('#tabs').innerHTML = tabs.map(([k, i, l]) => `<a href="#/${k}" class="${k === path ? 'on' : ''}"><span>${i}</span>${l}</a>`).join('');
+  $('#tabs').innerHTML = tabs.map(([k, i, l]) => `<a href="#${k}" class="${k === path ? 'on' : ''}"><span>${i}</span>${l}</a>`).join('');
 }
 
 // ---------- azioni ----------
@@ -345,7 +361,7 @@ async function act(el) {
         if (state.busy) return;
         const day = el.dataset.day; const slot = +el.dataset.slot;
         const sl = slotsFor(day)[slot];
-        if (sl.done.length && !confirm(`${sl.meal.name}: già dato da ${sl.done[0].by_name}. Segnarlo di nuovo?`)) return;
+        if (sl.done.length && !await ask(`${sl.meal.name}: già dato da ${sl.done[0].by_name}. Segnarlo di nuovo?`)) return;
         state.busy = true;
         if (navigator.vibrate) navigator.vibrate(40);
         const r = await s.addEvent({ id: uid(), kind: 'meal', day, slot, data: { recipe: sl.recipe?.name || '' }, by_name: state.me.name, created_at: new Date().toISOString(), cancelled: false });
@@ -354,7 +370,7 @@ async function act(el) {
         render(); break;
       }
       case 'undo':
-        if (confirm('Annullare questo pasto? Torna "da dare".')) { await s.cancelEvent(el.dataset.id); toast('Annullato'); }
+        if (await ask('Annullare questo pasto? Torna "da dare".')) { await s.cancelEvent(el.dataset.id); toast('Annullato'); }
         break;
       case 'chip': {
         const { k, v } = el.dataset;
@@ -376,7 +392,7 @@ async function act(el) {
       case 'add-recipe': state.draft.recipes.push({ id: shortId(), name: 'Nuova ricetta', items: [{ name: '', grams: 0, note: '' }], howto: '' }); rerenderEditor(); break;
       case 'del-recipe': {
         const r = state.draft.recipes[+el.dataset.i];
-        if (!confirm(`Eliminare la ricetta "${r.name}"?`)) return;
+        if (!await ask(`Eliminare la ricetta "${r.name}"?`)) return;
         state.draft.recipes.splice(+el.dataset.i, 1);
         state.draft.rotation = state.draft.rotation.map((d) => d.map((id) => (id === r.id ? '' : id))); rerenderEditor(); break;
       }
@@ -458,7 +474,7 @@ document.addEventListener('change', (e) => {
       try {
         const j = JSON.parse(t); const plan = j.plan || j;
         if (!plan.meals || !plan.recipes || !plan.rotation) throw new Error('File non valido');
-        if (!confirm(`Sostituire il piano attuale con quello di "${plan.dog?.name}"?`)) return;
+        if (!await ask(`Sostituire il piano attuale con quello di "${plan.dog?.name}"?`)) return;
         await state.store.savePlan(plan); toast('Piano caricato');
       } catch (err) { toast('Errore: ' + err.message); }
     });
