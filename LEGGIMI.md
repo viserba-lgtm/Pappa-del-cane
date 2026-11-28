@@ -1,0 +1,66 @@
+# Pappa del cane: MVP
+
+Web app installabile (PWA) per seguire in famiglia il piano BARF del nutrizionista.
+L'app **non calcola dosi**: mostra solo quello che il proprietario scrive nel piano.
+
+## Cosa c'è in questa prima versione
+- **Adesso**: il prossimo pasto con grammi, ingredienti, extra (olio, integratori…) e passi da seguire.
+- **Fatto**: un tocco per segnare chi ha dato il pasto e a che ora. Avvisa se un pasto è segnato due volte. Si può annullare.
+- **Note**: appetito, feci, comportamento e testo libero, con nome e ora.
+- **Settimana**: menu a rotazione e spesa per 7 giorni (somma dei grammi del piano, in g/kg).
+- **Piano**: editor per cane, pasti e orari, ricette, rotazione, integratori e regole.
+- **Famiglia**: link di invito, modalità semplice (testo grande, solo 3 schede), esportazione JSON.
+- Funziona anche senza rete. I pasti segnati offline partono quando torna la connessione.
+
+Il piano di esempio è la **prima fase del piano di Weed** (dal PDF del nutrizionista su Drive):
+805 g al giorno divisi in 2 pasti, pesce 2 volte a settimana, broccoli e cavolfiore 2 volte,
+uova 2 a settimana, olio, kefir e Omegor ogni giorno. **Controllalo**: il PDF è del 2022 (Weed aveva 8 mesi).
+La dose del pesce non è scritta nel piano, quindi l'ho messa uguale alla carne con la nota "da confermare".
+
+## File
+| File | A cosa serve |
+|---|---|
+| `index.html`, `styles.css`, `app.js` | l'app |
+| `store.js` | dati: su questo telefono, oppure Supabase condiviso |
+| `example-plan.js` | piano di esempio (Weed) |
+| `config.js` | **qui vanno URL e chiave di Supabase** |
+| `supabase-schema.sql` | tabelle e permessi da creare su Supabase |
+| `sw.js`, `manifest.webmanifest`, `icons/` | installazione e uso offline |
+
+## 1. Provarla subito (solo su un telefono)
+Basta pubblicare la cartella su un hosting HTTPS gratuito (vedi punto 3) senza toccare `config.js`.
+In questa modalità i dati restano sul telefono e non sono condivisi.
+
+## 2. Condivisione in famiglia (Supabase, gratis, circa 10 minuti)
+1. Crea un account su supabase.com, poi **New project** (regione: Europa).
+2. **SQL Editor → New query**: incolla tutto `supabase-schema.sql` e premi **Run**.
+3. **Authentication → Sign In / Providers**: attiva **Allow anonymous sign-ins**.
+   Nessuno deve registrarsi: ogni telefono riceve un'identità anonima ed entra nella famiglia con il link.
+4. **Project Settings → API**: copia *Project URL* e la chiave *anon public* in `config.js`.
+5. Pubblica di nuovo la cartella.
+6. Apri l'app, scrivi il tuo nome e crea la famiglia. Nella scheda **Famiglia** premi
+   **Condividi il link** e mandalo su WhatsApp agli altri 3.
+   Chi apre il link scrive il nome ed entra già in modalità semplice.
+
+Sicurezza: si vedono solo i dati della propria famiglia (regole RLS). Il link contiene un
+codice segreto: mandalo solo in famiglia.
+
+## 3. Pubblicazione (serve HTTPS)
+La più semplice è **Netlify Drop** (app.netlify.com/drop): trascini la cartella e ricevi un indirizzo `https://…`.
+Vanno bene anche Cloudflare Pages o GitHub Pages.
+
+## 4. Installazione sui telefoni
+- **Android (Chrome)**: menu ⋮ → *Installa app* / *Aggiungi a schermata Home*.
+- **iPhone (iOS 16.4 o più recente)**: in Safari o Chrome tocca Condividi → *Aggiungi alla schermata Home*.
+  Usa l'app dall'icona: le notifiche future funzioneranno solo così.
+
+Da provare su un iPhone e un Android veri: installazione, segnare un pasto su un telefono e
+vederlo comparire sull'altro, uso senza rete.
+
+## Prossimi passi (non in questo MVP)
+- Notifiche ("ricorda il pasto delle 19", "scongela per domani"): serve un piccolo server push
+  (es. Supabase Edge Function + Web Push).
+- Vista mensile: calendario, aderenza al piano in %, peso, promemoria dei controlli.
+- Preparazione e freezer: porzioni preparate e rimaste, cosa scongelare.
+- Report da esportare per il nutrizionista (PDF).
+- Più cani per famiglia. App negli store con Capacitor.
