@@ -172,3 +172,4 @@ html.simple .big { min-height: 80px; }
 .item-ed .gr.wide { flex: 1 1 10em; text-align: left; }
 .item-ed .itnote { font-size: .85em; min-height: 40px; margin: 0; }
 .week td.c, .week th.c { text-align: center; white-space: nowrap; letter-spacing: .2em; }
+.sec.danger { color: var(--warn); }

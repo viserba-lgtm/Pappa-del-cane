@@ -37,6 +37,8 @@ class LocalStore {
     if (e) { e.cancelled = true; LS.set('events', this.events); this.onChange(); }
   }
   async resetExample() { await this.savePlan(EXAMPLE_PLAN); }
+  // cancella pasti, note e promemoria segnati (il piano resta)
+  async clearEvents() { this.events = []; LS.set('events', []); this.onChange(); }
 }
 
 class CloudStore {

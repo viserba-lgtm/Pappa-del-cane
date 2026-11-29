@@ -432,6 +432,7 @@ function viewFamiglia() {
     <section class="card"><h3>Dati</h3>
       <button class="sec" data-act="export">Scarica una copia dei dati (JSON)</button>
       <label class="sec filebtn">Carica un piano da file<input type="file" accept="application/json" id="import"></label>
+      ${state.store.clearEvents ? '<button class="sec danger" data-act="clear-events">Ricomincia da zero (cancella le prove)</button>' : ''}
     </section>`;
 }
 
@@ -564,6 +565,9 @@ async function act(el) {
         const d = state.draft; delete d.isExample;
         await s.savePlan(d); state.draft = null; toast('Piano salvato'); go('adesso'); break;
       }
+      case 'clear-events':
+        if (!await ask('Cancellare tutti i pasti, le note e i promemoria segnati? Il piano resta com\'è.', 'Sì, cancella', 'No')) return;
+        await s.clearEvents(); toast('Fatto: si riparte da zero'); go('adesso'); break;
       case 'discard-plan': state.draft = null; render(); toast('Modifiche annullate'); break;
       // famiglia
       case 'save-me': {
