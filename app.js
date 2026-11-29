@@ -195,7 +195,17 @@ function banners() {
 function thawCard() {
   const p = state.plan; const n = num(p.thawDays); if (!n) return '';
   const today = dayStr(); const target = addDays(today, n);
-  const list = dayPlan(target).items.filter((it) => it.frozen).map((it) => ({ it, ...qtyOf(it) }));
+  const list = [];
+  for (const it of dayPlan(target).items.filter((x) => x.frozen)) {
+    const pack = num(it.pack);
+    if (!pack) { list.push({ it, ...qtyOf(it) }); continue; }
+    // pezzi congelati: si tira fuori un pezzo intero solo quando serve (conto dal lunedì)
+    let before = 0; const mon = weekStart(target);
+    for (let d = mon; d < target; d = addDays(d, 1)) dayPlan(d).items.filter((x) => x.name === it.name).forEach((x) => { before += qtyOf(x).g || 0; });
+    const after = before + (qtyOf(it).g || 0);
+    const pieces = Math.ceil(after / pack - 1e-9) - Math.ceil(before / pack - 1e-9);
+    if (pieces > 0) list.push({ it, g: null, text: `${pieces} pezz${pieces > 1 ? 'i' : 'o'} da ${fmtG(pack)}` });
+  }
   if (!list.length) return '';
   const done = liveEvents().find((e) => e.kind === 'thaw' && e.day === today);
   return `<section class="card thaw">
@@ -322,6 +332,7 @@ function itemEditor(path, it, d) {
       <select class="split" data-path="${path}.split" data-split aria-label="In quale pasto">${SPLITS.map(([k, l]) => `<option value="${k}" ${String(it.split ?? 'half') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <label class="day frz"><input type="checkbox" data-path-bool="${path}.frozen" ${it.frozen ? 'checked' : ''}>🧊 freezer</label>
     </div>
+    <label class="perweek">pezzi congelati da <input data-path="${path}.pack" value="${esc(it.pack || '')}" inputmode="decimal" data-num aria-label="Grammi di un pezzo"> g (facoltativo)</label>
     <input class="itnote" data-path="${path}.note" value="${esc(it.note || '')}" placeholder="nota (facoltativa)" aria-label="Nota">
   </div>`;
 }

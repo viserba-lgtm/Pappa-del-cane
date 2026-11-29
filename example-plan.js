@@ -6,12 +6,16 @@
 //   mode:  'pct' = % della dose del giorno · 'g' = grammi fissi (pacco intero) · 'pz' = pezzi (testo)
 //   split: 'half' = diviso tra i pasti · 'any' = una volta al giorno, a pranzo o a cena · 0/1 = solo in quel pasto
 //   frozen: true se sta nel freezer (serve per il promemoria "togli dal freezer")
+//   pack:  grammi di un pezzo congelato (es. 125): il promemoria dice quando tirare fuori un pezzo intero
 // Le quantità sono per la GIORNATA intera.
 
-const it = (name, mode, value, split, frozen, note = '') => ({ name, mode, value, split, frozen, note });
+const it = (name, mode, value, split, frozen, note = '', pack) => ({ name, mode, value, split, frozen, note, ...(pack ? { pack } : {}) });
+// frattaglie: blocco da 500 g a settimana tagliato in 4 pezzi da 125 g.
+// Un pezzo fa 2 giorni (lun-mar, mer-gio, ven-sab); la domenica sera un pezzo intero.
+const fratt = () => it('Frattaglie', 'g', 62.5, 'any', true, 'cuore; ogni tanto fegato, milza, reni', 125);
 
 export const EXAMPLE_PLAN = {
-  version: 4,
+  version: 5,
   isExample: true,
   dog: { name: 'Weed', weightKg: 28, info: 'Pitbull femmina · dose ridotta perché era ingrassata' },
   dosePct: 2.68,
@@ -27,17 +31,20 @@ export const EXAMPLE_PLAN = {
     { id: 'ric', name: 'Ricotta e carne', items: [
       it('Ricotta', 'pct', 30, 'any', false, 'in un pasto; nell\'altro la carne'),
       it('Carne', 'pct', 30, 'any', true, 'nel pasto senza ricotta'),
+      fratt(),
     ] },
-    { id: 'car', name: 'Carne', items: [it('Carne', 'pct', 60, 'half', true)] },
-    { id: 'pes', name: 'Pesce', items: [it('Pesce', 'pct', 60, 'half', true, 'sempre passato dal freezer')] },
-    { id: 'tri', name: 'Trippa verde', items: [it('Trippa verde', 'g', 500, 0, true, 'pacco intero da 500 g')] },
+    { id: 'car', name: 'Carne', items: [it('Carne', 'pct', 60, 'half', true), fratt()] },
+    { id: 'pes', name: 'Pesce', items: [it('Pesce', 'pct', 60, 'half', true, 'sempre passato dal freezer'), fratt()] },
+    { id: 'tri', name: 'Trippa verde', items: [
+      it('Trippa verde', 'g', 500, 0, true, 'pacco intero', 500),
+      it('Frattaglie', 'g', 125, 1, true, 'un pezzo intero', 125),
+    ] },
   ],
   // week[0 = lunedì] = id della base proteica
   week: ['ric', 'car', 'pes', 'ric', 'car', 'pes', 'tri'],
   // ogni giorno, oltre alla base
   everyDay: [
     it('Osso polposo', 'pz', '1 ala di pollo', 'any', true, 'al posto del 20%'),
-    it('Frattaglie', 'pct', 10, 'any', true, 'cuore; ogni tanto fegato, milza, reni'),
     it('Frutta o verdura', 'pct', 10, 'half', false, 'cruda e frullata · in aggiunta'),
   ],
   extras: [

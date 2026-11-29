@@ -23,9 +23,11 @@ Il piano inserito è quello di **Weed a novembre 2026**.
   frattaglie e frutta o verdura.
 - **Pranzo e cena**: proteine e verdura metà e metà. Ala e frattaglie "a pranzo o a cena": quando
   segni il pasto dici se le hai messe. A cena l'app ricorda quelle che mancano.
-- **Quantità**: in % della dose (carne 60%, frattaglie 10%, verdura 10%), in grammi fissi per i pacchi
-  interi (trippa 500 g) o a pezzi (1 ala).
+- **Quantità**: in % della dose (carne 60%, verdura 10%), in grammi fissi per i pacchi
+  interi (trippa 500 g, frattaglie 62,5 g, cioè mezzo pezzo da 125 g) o a pezzi (1 ala).
 - **Freezer**: ogni giorno l'app dice cosa togliere per dopodomani.
+- **Frattaglie**: 500 g a settimana, 4 pezzi da 125 g. Un pezzo fa 2 giorni (lun-mar, mer-gio, ven-sab),
+  la domenica sera un pezzo intero. Il promemoria dice di tirare fuori un pezzo solo quando serve.
 - **Uovo**: 2 a settimana, nei giorni che vuoi, con il conteggio.
 
 ## File
