@@ -18,12 +18,13 @@ Il piano inserito è quello di **Weed a novembre 2026**.
   (per esempio a 2,7%). Quando la pesi e lo scrivi nelle Note, l'app propone di usare il nuovo peso.
   L'app fa solo il conto: peso e percentuale li decidete tu e il nutrizionista.
 - **La giornata**: una base proteica che cambia ogni giorno (lun ricotta e carne, mar carne, mer pesce,
-  gio metà e metà, ven carne, sab pesce, dom trippa 500 g a pranzo) più ogni giorno ala di pollo,
+  gio ricotta e carne, ven carne, sab pesce, dom trippa 500 g a pranzo). Nei giorni della ricotta: 225 g di
+  ricotta in un pasto e 225 g di carne nell'altro, a scelta più ogni giorno ala di pollo,
   frattaglie e frutta o verdura.
 - **Pranzo e cena**: proteine e verdura metà e metà. Ala e frattaglie "a pranzo o a cena": quando
   segni il pasto dici se le hai messe. A cena l'app ricorda quelle che mancano.
 - **Quantità**: in % della dose (carne 60%, frattaglie 10%, verdura 10%), in grammi fissi per i pacchi
-  interi (trippa 500 g, ricotta e carne 250 g il lunedì) o a pezzi (1 ala).
+  interi (trippa 500 g) o a pezzi (1 ala).
 - **Freezer**: ogni giorno l'app dice cosa togliere per dopodomani.
 - **Uovo**: 2 a settimana, nei giorni che vuoi, con il conteggio.
 

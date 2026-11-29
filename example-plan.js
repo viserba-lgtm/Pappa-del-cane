@@ -11,7 +11,7 @@
 const it = (name, mode, value, split, frozen, note = '') => ({ name, mode, value, split, frozen, note });
 
 export const EXAMPLE_PLAN = {
-  version: 3,
+  version: 4,
   isExample: true,
   dog: { name: 'Weed', weightKg: 28, info: 'Pitbull femmina · dose ridotta perché era ingrassata' },
   dosePct: 2.68,
@@ -22,20 +22,18 @@ export const EXAMPLE_PLAN = {
   ],
   // base proteica: cambia ogni giorno (60% della dose)
   bases: [
+    // giorni della ricotta: 500 g a settimana divisi in 2 giorni.
+    // 225 g di ricotta in un pasto e 225 g di carne nell'altro (a scelta)
     { id: 'ric', name: 'Ricotta e carne', items: [
-      it('Ricotta', 'g', 250, 'half', false, 'fisso'),
-      it('Carne', 'g', 250, 'half', true, 'fisso'),
+      it('Ricotta', 'pct', 30, 'any', false, 'in un pasto; nell\'altro la carne'),
+      it('Carne', 'pct', 30, 'any', true, 'nel pasto senza ricotta'),
     ] },
     { id: 'car', name: 'Carne', items: [it('Carne', 'pct', 60, 'half', true)] },
     { id: 'pes', name: 'Pesce', items: [it('Pesce', 'pct', 60, 'half', true, 'sempre passato dal freezer')] },
-    { id: 'mez', name: 'Metà ricotta e metà carne', items: [
-      it('Ricotta', 'pct', 30, 'half', false),
-      it('Carne', 'pct', 30, 'half', true),
-    ] },
     { id: 'tri', name: 'Trippa verde', items: [it('Trippa verde', 'g', 500, 0, true, 'pacco intero da 500 g')] },
   ],
   // week[0 = lunedì] = id della base proteica
-  week: ['ric', 'car', 'pes', 'mez', 'car', 'pes', 'tri'],
+  week: ['ric', 'car', 'pes', 'ric', 'car', 'pes', 'tri'],
   // ogni giorno, oltre alla base
   everyDay: [
     it('Osso polposo', 'pz', '1 ala di pollo', 'any', true, 'al posto del 20%'),

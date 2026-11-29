@@ -130,7 +130,7 @@ function mealCard(m) {
   const pcs = inBowl.filter((f) => f.g == null).map((f) => f.text);
 
   const flexBox = m.flex.length ? `<div class="flex">
-      <h3>Una volta al giorno, a pranzo o a cena</h3>
+      <h3>A pranzo o a cena (una volta al giorno)</h3>
       ${m.flex.map((f) => f.givenBy
         ? `<p class="given">✔ ${esc(f.text)} ${esc(f.it.name)}: già dato a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')} da ${esc(f.givenBy.by_name)}</p>`
         : `<button class="pick ${state.pick.names.has(f.it.name) ? 'on' : ''}" data-act="pick" data-name="${esc(f.it.name)}" aria-pressed="${state.pick.names.has(f.it.name)}">
