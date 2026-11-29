@@ -47,7 +47,8 @@ const state = {
   family: LS.get('family', null),
   simple: LS.get('simple', false),
   draft: null, busy: false, error: null, noteDraft: {},
-  pick: { key: '', names: new Set() }, // ala/frattaglie scelte per il pasto che si sta segnando
+  pick: { key: '', names: new Set() },
+  openEd: new Set(), // righe aperte nell'editor del piano // ala/frattaglie scelte per il pasto che si sta segnando
 };
 
 const route = () => {
@@ -315,26 +316,35 @@ function viewSettimana() {
 }
 
 // --- piano (editor) ---
-function itemEditor(path, it, d) {
+// Ogni base, ingrediente ed extra è una riga chiusa con il riassunto: si apre solo per modificarla.
+const SPLIT_TXT = (sp, d) => (sp === 'any' ? 'a pranzo o a cena' : sp === 'half' || sp == null ? 'metà e metà' : 'solo a ' + (d.meals[+sp]?.name || '').toLowerCase());
+const itemSummary = (it, d) => `${qtyOf(it, d).text} · ${SPLIT_TXT(it.split, d)}${it.frozen ? ' · 🧊' : ''}`;
+const baseSummary = (b, d) => b.items.map((it) => `${it.name} ${qtyOf(it, d).text}`).join(' · ') || 'vuota';
+const extraSummary = (x, d) => `${x.qty || '?'} · ${d.meals[x.slot]?.name || ''} · ${num(x.perWeek) ? `${num(x.perWeek)} volte a settimana` : (x.days || []).length === 7 ? 'ogni giorno' : (x.days || []).map((i) => GB[i]).join(' ') || 'mai'}`;
+
+function fold(key, title, sum, body, sumPath) {
+  return `<details class="ed" data-key="${esc(key)}" ${state.openEd.has(key) ? 'open' : ''}>
+    <summary><span class="ed-t">${esc(title) || '<i>senza nome</i>'}</span><small ${sumPath ? `data-sum="${esc(sumPath)}"` : ''}>${esc(sum)}</small></summary>
+    <div class="ed-body">${body}</div></details>`;
+}
+
+function itemFields(path, it, d) {
   const MODES = [['pct', '% della dose'], ['g', 'grammi fissi'], ['pz', 'pezzi']];
   const SPLITS = [['half', 'metà pranzo, metà cena'], ['any', 'a pranzo o a cena'], ...d.meals.map((m, i) => [String(i), 'solo a ' + m.name.toLowerCase()])];
   const list = path.split('.').slice(0, -1).join('.'); const idx = path.split('.').at(-1);
   const calc = it.mode === 'pct' ? `% = ${qtyOf(it, d).text}` : it.mode === 'g' ? 'g' : '';
-  return `<div class="item-ed">
-    <div class="row"><input class="iname" data-path="${path}.name" value="${esc(it.name)}" placeholder="ingrediente" aria-label="Ingrediente">
-      <button class="icon" data-act="del-item" data-list="${list}" data-i="${idx}" aria-label="Togli ingrediente">✕</button></div>
+  return `<label>Ingrediente<input data-path="${path}.name" value="${esc(it.name)}"></label>
+    <label>Quantità</label>
     <div class="row">
       <select class="mode" data-path="${path}.mode" data-rerender aria-label="Tipo di quantità">${MODES.map(([k, l]) => `<option value="${k}" ${it.mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <input class="gr ${it.mode === 'pz' ? 'wide' : ''}" data-path="${path}.value" value="${esc(it.value)}" ${it.mode === 'pz' ? 'placeholder="es. 1 ala di pollo"' : 'inputmode="decimal" data-num'} aria-label="Quantità">
       <span class="unit" data-calc="${path}">${esc(calc)}</span>
     </div>
-    <div class="row">
-      <select class="split" data-path="${path}.split" data-split aria-label="In quale pasto">${SPLITS.map(([k, l]) => `<option value="${k}" ${String(it.split ?? 'half') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-      <label class="day frz"><input type="checkbox" data-path-bool="${path}.frozen" ${it.frozen ? 'checked' : ''}>🧊 freezer</label>
-    </div>
-    <label class="perweek">pezzi congelati da <input data-path="${path}.pack" value="${esc(it.pack || '')}" inputmode="decimal" data-num aria-label="Grammi di un pezzo"> g (facoltativo)</label>
-    <input class="itnote" data-path="${path}.note" value="${esc(it.note || '')}" placeholder="nota (facoltativa)" aria-label="Nota">
-  </div>`;
+    <label>Quando<select data-path="${path}.split" data-split>${SPLITS.map(([k, l]) => `<option value="${k}" ${String(it.split ?? 'half') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <label class="switch"><input type="checkbox" data-path-bool="${path}.frozen" data-rerender ${it.frozen ? 'checked' : ''}> 🧊 Sta nel freezer</label>
+    ${it.frozen ? `<label class="inline">Congelato a pezzi da <input data-path="${path}.pack" value="${esc(it.pack || '')}" inputmode="decimal" data-num aria-label="Grammi di un pezzo"> g <small>(se vuoto: si scongela giorno per giorno)</small></label>` : ''}
+    <label>Nota<input data-path="${path}.note" value="${esc(it.note || '')}" placeholder="facoltativa"></label>
+    <button class="sec small danger" data-act="del-item" data-list="${list}" data-i="${idx}">Togli questo ingrediente</button>`;
 }
 
 function viewPiano() {
@@ -343,7 +353,7 @@ function viewPiano() {
   const inp = (path, val, attrs = '') => `<input data-path="${path}" value="${esc(val)}" ${attrs}>`;
   const baseOpts = (sel) => '<option value="">—</option>' + d.bases.map((b) => `<option value="${esc(b.id)}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
 
-  return header('Piano del nutrizionista', 'Le dosi le decidete tu e il nutrizionista. L\'app fa solo i conti.') + `
+  return header('Piano', 'Le dosi le decidete tu e il nutrizionista. L\'app fa solo i conti. Tocca una riga per modificarla.') + `
   <div id="editor">
     <section class="card"><h3>Dose del giorno</h3>
       <div class="dose">
@@ -355,57 +365,51 @@ function viewPiano() {
       <p class="hint">Esempio: 3% di 27 kg = 810 g. Se ingrassa si abbassa la percentuale (2,8%, 2,7%…).</p>
     </section>
 
-    <section class="card"><h3>Il cane</h3>
-      <label>Nome ${inp('dog.name', d.dog.name)}</label>
-      <label>Note ${inp('dog.info', d.dog.info)}</label>
-      <label>Togli dal freezer quanti giorni prima? ${inp('thawDays', d.thawDays ?? 2, 'inputmode="numeric" data-num')}</label>
-    </section>
-
-    <section class="card"><h3>Pasti al giorno</h3>
-      ${d.meals.map((m, i) => `<div class="row">
-        <input data-path="meals.${i}.name" value="${esc(m.name)}" aria-label="Nome pasto">
-        <input type="time" data-path="meals.${i}.time" value="${esc(m.time)}" aria-label="Ora">
-        ${d.meals.length > 1 ? `<button class="icon" data-act="del-meal" data-i="${i}" aria-label="Togli pasto">✕</button>` : ''}
-      </div>`).join('')}
-      <button class="sec" data-act="add-meal">+ Aggiungi pasto</button>
+    <section class="card"><h3>La settimana</h3>
+      <p class="hint">Che base proteica va in ogni giorno.</p>
+      ${GIORNI.map((g, wd) => `<label class="wkrow"><span>${g}</span><select data-path="week.${wd}" data-rerender>${baseOpts(d.week[wd])}</select></label>`).join('')}
     </section>
 
     <section class="card"><h3>Basi proteiche</h3>
-      <p class="hint">Quantità per la giornata intera.</p>
-      ${d.bases.map((b, bi) => `<div class="recipe-ed">
-        <div class="row"><input class="title" data-path="bases.${bi}.name" value="${esc(b.name)}" aria-label="Nome base">
-          <button class="icon" data-act="del-base" data-i="${bi}" aria-label="Elimina base">🗑</button></div>
-        ${b.items.map((it, ii) => itemEditor(`bases.${bi}.items.${ii}`, it, d)).join('')}
+      <p class="hint">I tipi di giornata. Quantità per la giornata intera.</p>
+      ${d.bases.map((b, bi) => fold(`base-${b.id}`, b.name, baseSummary(b, d), `
+        <label>Nome<input class="title" data-path="bases.${bi}.name" value="${esc(b.name)}"></label>
+        ${b.items.map((it, ii) => `<div class="item-ed">${fold(`base-${b.id}-${ii}`, it.name, itemSummary(it, d), itemFields(`bases.${bi}.items.${ii}`, it, d), `bases.${bi}.items.${ii}`)}</div>`).join('')}
         <button class="sec small" data-act="add-item" data-list="bases.${bi}.items">+ Ingrediente</button>
-      </div>`).join('')}
+        <button class="sec small danger" data-act="del-base" data-i="${bi}">Elimina questa base</button>`, `bases.${bi}`)).join('')}
       <button class="sec" data-act="add-base">+ Nuova base proteica</button>
     </section>
 
-    <section class="card"><h3>La settimana</h3>
-      ${GIORNI.map((g, wd) => `<label class="wkrow"><span>${g}</span><select data-path="week.${wd}">${baseOpts(d.week[wd])}</select></label>`).join('')}
-    </section>
-
     <section class="card"><h3>Ogni giorno, in più</h3>
-      <div class="recipe-ed">
-        ${(d.everyDay || []).map((it, ii) => itemEditor(`everyDay.${ii}`, it, d)).join('')}
-        <button class="sec small" data-act="add-item" data-list="everyDay">+ Ingrediente</button>
-      </div>
+      ${(d.everyDay || []).map((it, ii) => fold(`every-${ii}`, it.name, itemSummary(it, d), itemFields(`everyDay.${ii}`, it, d), `everyDay.${ii}`)).join('')}
+      <button class="sec small" data-act="add-item" data-list="everyDay">+ Ingrediente</button>
     </section>
 
     <section class="card"><h3>Integratori ed extra</h3>
-      ${d.extras.map((x, xi) => `<div class="extra-ed">
-        <div class="row"><input data-path="extras.${xi}.name" value="${esc(x.name)}" aria-label="Cosa">
-          <button class="icon" data-act="del-extra" data-i="${xi}" aria-label="Togli">✕</button></div>
-        <div class="row"><input data-path="extras.${xi}.qty" value="${esc(x.qty)}" aria-label="Quantità" placeholder="quantità">
-          <select data-path="extras.${xi}.slot" data-num aria-label="Pasto">${d.meals.map((m, i) => `<option value="${i}" ${x.slot === i ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
+      ${d.extras.map((x, xi) => fold(`extra-${x.id}`, x.name, extraSummary(x, d), `
+        <label>Cosa<input data-path="extras.${xi}.name" value="${esc(x.name)}"></label>
+        <label>Quantità<input data-path="extras.${xi}.qty" value="${esc(x.qty)}" placeholder="es. 1 cucchiaio"></label>
+        <label>In quale pasto<select data-path="extras.${xi}.slot" data-num>${d.meals.map((m, i) => `<option value="${i}" ${x.slot === i ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+        <p class="lbl">In quali giorni</p>
         <div class="days">${GB.map((g, wd) => `<label class="day"><input type="checkbox" data-extra-day="${xi}" value="${wd}" ${(x.days || []).includes(wd) ? 'checked' : ''}>${g}</label>`).join('')}</div>
-        <label class="perweek">oppure, a giorni liberi: <input data-path="extras.${xi}.perWeek" value="${esc(x.perWeek || '')}" inputmode="numeric" data-num aria-label="Volte a settimana"> volte a settimana</label>
-      </div>`).join('')}
-      <button class="sec" data-act="add-extra">+ Aggiungi extra</button>
+        <label class="inline">oppure, a giorni liberi: <input data-path="extras.${xi}.perWeek" value="${esc(x.perWeek || '')}" inputmode="numeric" data-num aria-label="Volte a settimana"> volte a settimana</label>
+        <button class="sec small danger" data-act="del-extra" data-i="${xi}">Togli questo extra</button>`)).join('')}
+      <button class="sec small" data-act="add-extra">+ Aggiungi extra</button>
     </section>
 
-    <section class="card"><h3>Regole generali e alimenti vietati</h3>
-      <textarea rows="6" data-path="rules">${esc(d.rules || '')}</textarea>
+    <section class="card"><h3>Altro</h3>
+      ${fold('meals', 'Pasti e orari', d.meals.map((m) => `${m.name} ${m.time}`).join(' · '), `
+        ${d.meals.map((m, i) => `<div class="row">
+          <input data-path="meals.${i}.name" value="${esc(m.name)}" aria-label="Nome pasto">
+          <input type="time" data-path="meals.${i}.time" value="${esc(m.time)}" aria-label="Ora">
+          ${d.meals.length > 1 ? `<button class="icon" data-act="del-meal" data-i="${i}" aria-label="Togli pasto">✕</button>` : ''}
+        </div>`).join('')}
+        <button class="sec small" data-act="add-meal">+ Aggiungi pasto</button>`)}
+      ${fold('dog', 'Il cane e il freezer', `${d.dog.name} · scongela ${d.thawDays ?? 2} giorni prima`, `
+        <label>Nome ${inp('dog.name', d.dog.name)}</label>
+        <label>Note ${inp('dog.info', d.dog.info)}</label>
+        <label>Togli dal freezer quanti giorni prima? ${inp('thawDays', d.thawDays ?? 2, 'inputmode="numeric" data-num')}</label>`)}
+      ${fold('rules', 'Regole e alimenti vietati', (d.rules || '').split('\n')[0], `<textarea rows="8" data-path="rules">${esc(d.rules || '')}</textarea>`)}
     </section>
   </div>
   <div class="savebar"><button class="big ok" data-act="save-plan">Salva piano</button>
@@ -550,16 +554,22 @@ async function act(el) {
         state.draft.bases.forEach((b) => b.items.forEach(fix)); (state.draft.everyDay || []).forEach(fix);
         rerenderEditor(); break;
       }
-      case 'add-base': state.draft.bases.push({ id: shortId(), name: 'Nuova base', items: [newItem()] }); rerenderEditor(); break;
+      case 'add-base': { const id = shortId(); state.draft.bases.push({ id, name: 'Nuova base', items: [newItem()] }); state.openEd.add(`base-${id}`); state.openEd.add(`base-${id}-0`); rerenderEditor(); break; }
       case 'del-base': {
         const b = state.draft.bases[+el.dataset.i];
         if (!await ask(`Eliminare "${b.name}"?`)) return;
         state.draft.bases.splice(+el.dataset.i, 1);
         state.draft.week = state.draft.week.map((id) => (id === b.id ? '' : id)); rerenderEditor(); break;
       }
-      case 'add-item': { const l = el.dataset.list; if (!getPath(state.draft, l)) setPath(state.draft, l, []); getPath(state.draft, l).push(newItem()); rerenderEditor(); break; }
+      case 'add-item': {
+        const l = el.dataset.list; if (!getPath(state.draft, l)) setPath(state.draft, l, []);
+        const arr = getPath(state.draft, l); arr.push(newItem());
+        const m = l.match(/^bases\.(\d+)\.items$/);
+        state.openEd.add(m ? `base-${state.draft.bases[+m[1]].id}-${arr.length - 1}` : `every-${arr.length - 1}`);
+        rerenderEditor(); break;
+      }
       case 'del-item': getPath(state.draft, el.dataset.list).splice(+el.dataset.i, 1); rerenderEditor(); break;
-      case 'add-extra': state.draft.extras.push({ id: shortId(), name: '', qty: '', days: [0, 1, 2, 3, 4, 5, 6], slot: 0 }); rerenderEditor(); break;
+      case 'add-extra': { const id = shortId(); state.draft.extras.push({ id, name: '', qty: '', days: [0, 1, 2, 3, 4, 5, 6], slot: 0 }); state.openEd.add(`extra-${id}`); rerenderEditor(); break; }
       case 'del-extra': state.draft.extras.splice(+el.dataset.i, 1); rerenderEditor(); break;
       case 'save-plan': {
         const d = state.draft; delete d.isExample;
@@ -623,6 +633,11 @@ function updateCalcs() {
     const it = getPath(d, sp.dataset.calc);
     if (it?.mode === 'pct') sp.textContent = `% = ${qtyOf(it, d).text}`;
   });
+  document.querySelectorAll('[data-sum]').forEach((sp) => {
+    const o = getPath(d, sp.dataset.sum); if (!o) return;
+    sp.textContent = o.items ? baseSummary(o, d) : itemSummary(o, d);
+    const t = sp.previousElementSibling; if (t && o.name) t.textContent = o.name;
+  });
 }
 
 // ---------- eventi ----------
@@ -658,6 +673,11 @@ document.addEventListener('change', (e) => {
     });
   }
 });
+// ricorda quali righe dell'editor sono aperte
+document.addEventListener('toggle', (e) => {
+  const k = e.target.dataset?.key; if (!k) return;
+  if (e.target.open) state.openEd.add(k); else state.openEd.delete(k);
+}, true);
 window.addEventListener('hashchange', render);
 window.addEventListener('beforeunload', (e) => { if (state.draft && route().path === 'piano') e.preventDefault(); });
 // ogni minuto (e a mezzanotte) aggiorna "cosa dare adesso", se non si sta scrivendo

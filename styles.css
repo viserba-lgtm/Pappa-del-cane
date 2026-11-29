@@ -173,3 +173,20 @@ html.simple .big { min-height: 80px; }
 .item-ed .itnote { font-size: .85em; min-height: 40px; margin: 0; }
 .week td.c, .week th.c { text-align: center; white-space: nowrap; letter-spacing: .2em; }
 .sec.danger { color: var(--warn); }
+
+details.ed { border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; background: var(--card); }
+details.ed > summary { list-style: none; cursor: pointer; padding: 12px 40px 12px 14px; position: relative; min-height: 52px; display: flex; flex-direction: column; justify-content: center; }
+details.ed > summary::-webkit-details-marker { display: none; }
+details.ed > summary::after { content: '›'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 1.4em; color: var(--muted); transition: transform .15s; }
+details.ed[open] > summary::after { transform: translateY(-50%) rotate(90deg); }
+details.ed > summary .ed-t { font-weight: 700; }
+details.ed > summary small { color: var(--muted); font-size: .8em; }
+details.ed[open] > summary { border-bottom: 1px dashed var(--line); }
+.ed-body { padding: 4px 14px 14px; }
+.ed-body .item-ed { border: 0; padding: 0; margin: 0; display: block; }
+.ed-body details.ed { background: var(--bg); }
+label.inline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 400; }
+label.inline input { width: 5.5em; margin: 0; }
+label.inline small { flex-basis: 100%; color: var(--muted); }
+.lbl { font-weight: 600; margin: 10px 0 0; }
+@media (prefers-reduced-motion: reduce) { details.ed > summary::after { transition: none; } }
