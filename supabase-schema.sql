@@ -29,7 +29,7 @@ create table if not exists public.plans (
 create table if not exists public.events (
   id uuid primary key,
   family_id uuid not null references public.families on delete cascade,
-  kind text not null check (kind in ('meal', 'note')),
+  kind text not null check (kind in ('meal', 'note', 'extra', 'thaw')),
   day date not null,
   slot int,
   data jsonb not null default '{}',

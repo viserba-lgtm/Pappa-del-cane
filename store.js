@@ -17,7 +17,9 @@ class LocalStore {
   onChange = () => {};
 
   async open() {
-    this.plan = LS.get('plan', null) || clone(EXAMPLE_PLAN);
+    const saved = LS.get('plan', null);
+    // un piano di esempio vecchio viene sostituito da quello nuovo; un piano modificato no
+    this.plan = saved && !(saved.isExample && (saved.version || 1) < EXAMPLE_PLAN.version) ? saved : clone(EXAMPLE_PLAN);
     this.events = LS.get('events', []);
     window.addEventListener('storage', (e) => {
       if (e.key === 'barf:plan' || e.key === 'barf:events') {

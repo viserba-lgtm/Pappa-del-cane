@@ -12,10 +12,14 @@ L'app **non calcola dosi**: mostra solo quello che il proprietario scrive nel pi
 - **Famiglia**: link di invito, modalità semplice (testo grande, solo 3 schede), esportazione JSON.
 - Funziona anche senza rete. I pasti segnati offline partono quando torna la connessione.
 
-Il piano di esempio è la **prima fase del piano di Weed** (dal PDF del nutrizionista su Drive):
-805 g al giorno divisi in 2 pasti, pesce 2 volte a settimana, broccoli e cavolfiore 2 volte,
-uova 2 a settimana, olio, kefir e Omegor ogni giorno. **Controllalo**: il PDF è del 2022 (Weed aveva 8 mesi).
-La dose del pesce non è scritta nel piano, quindi l'ho messa uguale alla carne con la nota "da confermare".
+Il piano inserito è quello di **Weed a novembre 2026**: 28 kg, 750 g al giorno, pranzo alle 13 e cena alle 20.
+- **Ingredienti in percentuale** (carne 60%, osso 20%, frattaglie 10%, trippa 10%, verdura +10%): i grammi si
+  ricalcolano quando cambi il "Totale al giorno". L'app fa solo il conto.
+- **Grammi fissi** per i pacchi interi (trippa 500 g la domenica, ricotta e carne 250 g il lunedì).
+- **Pezzi** (1 ala di pollo).
+- **Freezer**: ogni giorno l'app dice cosa togliere per dopodomani.
+- **Uovo**: 2 a settimana, nei giorni che vuoi, con il conteggio.
+- **Peso**: si scrive nelle Note e compare nella scheda Settimana.
 
 ## File
 | File | A cosa serve |
