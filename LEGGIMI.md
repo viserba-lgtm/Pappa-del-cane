@@ -12,14 +12,20 @@ L'app **non calcola dosi**: mostra solo quello che il proprietario scrive nel pi
 - **Famiglia**: link di invito, modalità semplice (testo grande, solo 3 schede), esportazione JSON.
 - Funziona anche senza rete. I pasti segnati offline partono quando torna la connessione.
 
-Il piano inserito è quello di **Weed a novembre 2026**: 28 kg, 750 g al giorno, pranzo alle 13 e cena alle 20.
-- **Ingredienti in percentuale** (carne 60%, osso 20%, frattaglie 10%, trippa 10%, verdura +10%): i grammi si
-  ricalcolano quando cambi il "Totale al giorno". L'app fa solo il conto.
-- **Grammi fissi** per i pacchi interi (trippa 500 g la domenica, ricotta e carne 250 g il lunedì).
-- **Pezzi** (1 ala di pollo).
+Il piano inserito è quello di **Weed a novembre 2026**.
+
+- **Dose del giorno = peso × percentuale**: 28 kg × 2,68% = 750 g. Se ingrassa si abbassa la percentuale
+  (per esempio a 2,7%). Quando la pesi e lo scrivi nelle Note, l'app propone di usare il nuovo peso.
+  L'app fa solo il conto: peso e percentuale li decidete tu e il nutrizionista.
+- **La giornata**: una base proteica che cambia ogni giorno (lun ricotta e carne, mar carne, mer pesce,
+  gio metà e metà, ven carne, sab pesce, dom trippa 500 g a pranzo) più ogni giorno ala di pollo,
+  frattaglie e frutta o verdura.
+- **Pranzo e cena**: proteine e verdura metà e metà. Ala e frattaglie "a pranzo o a cena": quando
+  segni il pasto dici se le hai messe. A cena l'app ricorda quelle che mancano.
+- **Quantità**: in % della dose (carne 60%, frattaglie 10%, verdura 10%), in grammi fissi per i pacchi
+  interi (trippa 500 g, ricotta e carne 250 g il lunedì) o a pezzi (1 ala).
 - **Freezer**: ogni giorno l'app dice cosa togliere per dopodomani.
 - **Uovo**: 2 a settimana, nei giorni che vuoi, con il conteggio.
-- **Peso**: si scrive nelle Note e compare nella scheda Settimana.
 
 ## File
 | File | A cosa serve |
