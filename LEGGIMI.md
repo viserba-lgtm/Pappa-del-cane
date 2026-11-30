@@ -29,6 +29,8 @@ Il piano inserito è quello di **Weed a novembre 2026**.
 - **Frattaglie**: 500 g a settimana, 4 pezzi da 125 g. Un pezzo fa 2 giorni (lun-mar, mer-gio, ven-sab),
   la domenica sera un pezzo intero. Il promemoria dice di tirare fuori un pezzo solo quando serve.
 - **Uovo**: 2 a settimana, nei giorni che vuoi, con il conteggio.
+- **Olio e kefir**: a pranzo o a cena, si spuntano quando si segna il pasto. Per l'olio si sceglie anche il tipo
+  (cocco, lino, mais, girasole, canapa): l'app propone quello dopo l'ultimo usato.
 
 ## File
 | File | A cosa serve |

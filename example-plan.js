@@ -15,7 +15,7 @@ const it = (name, mode, value, split, frozen, note = '', pack) => ({ name, mode,
 const fratt = () => it('Frattaglie', 'g', 62.5, 'any', true, 'cuore; ogni tanto fegato, milza, reni', 125);
 
 export const EXAMPLE_PLAN = {
-  version: 5,
+  version: 6,
   isExample: true,
   dog: { name: 'Weed', weightKg: 28, info: 'Pitbull femmina · dose ridotta perché era ingrassata' },
   dosePct: 2.68,
@@ -48,8 +48,8 @@ export const EXAMPLE_PLAN = {
     it('Frutta o verdura', 'pct', 10, 'half', false, 'cruda e frullata · in aggiunta'),
   ],
   extras: [
-    { id: 'olio', name: 'Olio a rotazione (cocco, lino, mais, girasole, canapa)', qty: '1 cucchiaio da minestra', days: [0, 1, 2, 3, 4, 5, 6], slot: 0 },
-    { id: 'kefir', name: 'Kefir', qty: '1 cucchiaio da minestra', days: [0, 1, 2, 3, 4, 5, 6], slot: 0 },
+    { id: 'olio', name: 'Olio', qty: '1 cucchiaio da minestra', days: [0, 1, 2, 3, 4, 5, 6], slot: 'any', variants: ['cocco', 'lino', 'mais', 'girasole', 'canapa'] },
+    { id: 'kefir', name: 'Kefir', qty: '1 cucchiaio da minestra', days: [0, 1, 2, 3, 4, 5, 6], slot: 'any' },
     { id: 'omegor', name: 'Omegor Vitality 1000', qty: '1 capsula', days: [0, 1, 2, 3, 4, 5, 6], slot: 1 },
     { id: 'uovo', name: 'Uovo', qty: '1 uovo', days: [], perWeek: 2, slot: 1 },
   ],

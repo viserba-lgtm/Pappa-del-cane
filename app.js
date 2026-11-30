@@ -102,9 +102,24 @@ function mealPlan(day, i) {
     else if (sp === 'any') flex.push({ it, ...q, givenBy: given.get(it.name) });
     else if (+sp === i) fixed.push({ it, ...q });
   }
-  const extras = p.extras.filter((x) => x.slot === i && !num(x.perWeek) && (x.days || []).includes(weekday(day)));
+  const today = (x) => !num(x.perWeek) && (x.days || []).includes(weekday(day));
+  const extras = p.extras.filter((x) => x.slot === i && today(x));
+  // extra "a pranzo o a cena" (es. olio, kefir): si scelgono quando si segna il pasto
+  p.extras.filter((x) => x.slot === 'any' && today(x))
+    .forEach((x) => flex.push({ it: { name: x.name }, g: null, text: x.qty, extra: true, variants: x.variants || [], givenBy: given.get(x.name) }));
   const done = mealEvents(day).filter((e) => e.slot === i);
   return { day, i, meal: p.meals[i], base, fixed, flex, extras, done, last: i === n - 1 };
+}
+
+// ultimo tipo usato di un extra a rotazione (es. olio di lino) e quello che viene dopo
+function lastVariant(name) {
+  const e = liveEvents().filter((x) => x.kind === 'meal' && x.data?.flexVar?.[name]).sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
+  return e ? { v: e.data.flexVar[name], day: e.day } : null;
+}
+function nextVariant(name, variants) {
+  const l = lastVariant(name); if (!variants.length) return '';
+  if (!l) return variants[0];
+  const i = variants.indexOf(l.v); return variants[(i + 1) % variants.length];
 }
 
 function nextMeal() {
@@ -121,23 +136,32 @@ function header(title, sub = '') {
 const row = (text, name, note, pz) => `<li><span class="g ${pz ? 'pz' : ''}">${esc(text)}</span>
   <span class="n">${esc(name)}${note ? `<small>${esc(note)}</small>` : ''}</span></li>`;
 
+function variantChips(f) {
+  const name = f.it.name; const cur = state.pick.vars?.[name]; const l = lastVariant(name);
+  return `<div class="variants"><p>Che tipo?${l ? ` <small>L'ultima volta: ${esc(l.v)} (${esc(dayLabel(l.day).toLowerCase())})</small>` : ''}</p>
+    <div class="chips">${f.variants.map((v) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="variant" data-name="${esc(name)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`;
+}
+
 function mealCard(m) {
   const today = dayStr(); const isToday = m.day === today;
   const key = `${m.day}:${m.i}`;
   const todo = m.flex.filter((f) => !f.givenBy);
-  if (state.pick.key !== key) state.pick = { key, names: new Set(m.last ? todo.map((f) => f.it.name) : []) };
-  const inBowl = [...m.fixed, ...todo.filter((f) => state.pick.names.has(f.it.name))];
+  if (state.pick.key !== key) {
+    state.pick = { key, names: new Set(m.last ? todo.map((f) => f.it.name) : []), vars: {} };
+    todo.filter((f) => f.variants?.length).forEach((f) => { state.pick.vars[f.it.name] = nextVariant(f.it.name, f.variants); });
+  }
+  const inBowl = [...m.fixed, ...todo.filter((f) => !f.extra && state.pick.names.has(f.it.name))];
   const totG = inBowl.reduce((a, f) => a + (f.g || 0), 0);
   const pcs = inBowl.filter((f) => f.g == null).map((f) => f.text);
 
   const flexBox = m.flex.length ? `<div class="flex">
       <h3>A pranzo o a cena (una volta al giorno)</h3>
       ${m.flex.map((f) => f.givenBy
-        ? `<p class="given">✔ ${esc(f.text)} ${esc(f.it.name)}: già dato a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')} da ${esc(f.givenBy.by_name)}</p>`
+        ? `<p class="given">✔ ${esc(f.text)} ${esc(f.it.name)}${f.givenBy.data?.flexVar?.[f.it.name] ? ` (${esc(f.givenBy.data.flexVar[f.it.name])})` : ''}: già dato a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')} da ${esc(f.givenBy.by_name)}</p>`
         : `<button class="pick ${state.pick.names.has(f.it.name) ? 'on' : ''}" data-act="pick" data-name="${esc(f.it.name)}" aria-pressed="${state.pick.names.has(f.it.name)}">
             <span class="box">${state.pick.names.has(f.it.name) ? '✔' : ''}</span>
-            <span><b>${esc(f.text)}</b> ${esc(f.it.name)}<small>${state.pick.names.has(f.it.name) ? 'lo metto in questo pasto' : 'tocca se lo metti in questo pasto'}</small></span>
-          </button>`).join('')}
+            <span>${f.extra ? `<b>${esc(f.it.name)}</b> · ${esc(f.text)}` : `<b>${esc(f.text)}</b> ${esc(f.it.name)}`}<small>${state.pick.names.has(f.it.name) ? 'lo metto in questo pasto' : 'tocca se lo metti in questo pasto'}</small></span>
+          </button>${f.variants?.length && state.pick.names.has(f.it.name) ? variantChips(f) : ''}`).join('')}
       ${m.last && todo.some((f) => !state.pick.names.has(f.it.name)) ? '<p class="warn">È l\'ultimo pasto: oggi non l\'ha ancora avuto.</p>' : ''}
     </div>` : '';
 
@@ -168,7 +192,7 @@ function viewAdesso() {
     <ul class="timeline">${meals.map((m) => {
       if (m.done.length) {
         const dbl = m.done.length > 1 ? `<span class="dbl">⚠ segnato ${m.done.length} volte: controllate che non abbia mangiato due volte</span>` : '';
-        const flex = m.done.flatMap((e) => e.data?.flex || []);
+        const flex = m.done.flatMap((e) => (e.data?.flex || []).map((n) => (e.data?.flexVar?.[n] ? `${n} (${e.data.flexVar[n]})` : n)));
         return `<li class="done"><span class="dot">✔</span><div><b>${esc(m.meal.name)}</b>: dato da <b>${m.done.map((d) => `${esc(d.by_name)} alle ${hhmm(d.created_at)}`).join(', ')}</b>
           ${flex.length ? `<small class="who">con ${esc(flex.join(' e ').toLowerCase())}</small>` : ''}${dbl}
           <button class="link" data-act="undo" data-id="${m.done.at(-1).id}">annulla</button></div></li>`;
@@ -320,7 +344,7 @@ function viewSettimana() {
 const SPLIT_TXT = (sp, d) => (sp === 'any' ? 'a pranzo o a cena' : sp === 'half' || sp == null ? 'metà e metà' : 'solo a ' + (d.meals[+sp]?.name || '').toLowerCase());
 const itemSummary = (it, d) => `${qtyOf(it, d).text} · ${SPLIT_TXT(it.split, d)}${it.frozen ? ' · 🧊' : ''}`;
 const baseSummary = (b, d) => b.items.map((it) => `${it.name} ${qtyOf(it, d).text}`).join(' · ') || 'vuota';
-const extraSummary = (x, d) => `${x.qty || '?'} · ${d.meals[x.slot]?.name || ''} · ${num(x.perWeek) ? `${num(x.perWeek)} volte a settimana` : (x.days || []).length === 7 ? 'ogni giorno' : (x.days || []).map((i) => GB[i]).join(' ') || 'mai'}`;
+const extraSummary = (x, d) => `${x.qty || '?'} · ${x.slot === 'any' ? 'pranzo o cena' : d.meals[x.slot]?.name || ''} · ${num(x.perWeek) ? `${num(x.perWeek)} volte a settimana` : (x.days || []).length === 7 ? 'ogni giorno' : (x.days || []).map((i) => GB[i]).join(' ') || 'mai'}`;
 
 function fold(key, title, sum, body, sumPath) {
   return `<details class="ed" data-key="${esc(key)}" ${state.openEd.has(key) ? 'open' : ''}>
@@ -389,7 +413,8 @@ function viewPiano() {
       ${d.extras.map((x, xi) => fold(`extra-${x.id}`, x.name, extraSummary(x, d), `
         <label>Cosa<input data-path="extras.${xi}.name" value="${esc(x.name)}"></label>
         <label>Quantità<input data-path="extras.${xi}.qty" value="${esc(x.qty)}" placeholder="es. 1 cucchiaio"></label>
-        <label>In quale pasto<select data-path="extras.${xi}.slot" data-num>${d.meals.map((m, i) => `<option value="${i}" ${x.slot === i ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+        <label>Tipi a rotazione (separati da virgola)<input data-path="extras.${xi}.variants" data-csv value="${esc((x.variants || []).join(', '))}" placeholder="es. cocco, lino, mais (facoltativo)"></label>
+        <label>In quale pasto<select data-path="extras.${xi}.slot" data-split><option value="any" ${x.slot === 'any' ? 'selected' : ''}>a pranzo o a cena (si sceglie al pasto)</option>${d.meals.map((m, i) => `<option value="${i}" ${x.slot === i ? 'selected' : ''}>solo a ${esc(m.name.toLowerCase())}</option>`).join('')}</select></label>
         <p class="lbl">In quali giorni</p>
         <div class="days">${GB.map((g, wd) => `<label class="day"><input type="checkbox" data-extra-day="${xi}" value="${wd}" ${(x.days || []).includes(wd) ? 'checked' : ''}>${g}</label>`).join('')}</div>
         <label class="inline">oppure, a giorni liberi: <input data-path="extras.${xi}.perWeek" value="${esc(x.perWeek || '')}" inputmode="numeric" data-num aria-label="Volte a settimana"> volte a settimana</label>
@@ -497,6 +522,7 @@ async function act(el) {
   try {
     switch (a) {
       case 'go': go(el.dataset.to); break;
+      case 'variant': state.pick.vars = { ...state.pick.vars, [el.dataset.name]: el.dataset.v }; render(); break;
       case 'pick': {
         const n = el.dataset.name;
         if (state.pick.names.has(n)) state.pick.names.delete(n); else state.pick.names.add(n);
@@ -508,9 +534,11 @@ async function act(el) {
         const m = mealPlan(day, slot);
         if (m.done.length && !await ask(`${m.meal.name}: già dato da ${m.done[0].by_name}. Segnarlo di nuovo?`)) return;
         const flex = m.flex.filter((f) => !f.givenBy && state.pick.names.has(f.it.name)).map((f) => f.it.name);
+        const flexVar = {};
+        m.flex.filter((f) => f.variants?.length && flex.includes(f.it.name)).forEach((f) => { if (state.pick.vars?.[f.it.name]) flexVar[f.it.name] = state.pick.vars[f.it.name]; });
         state.busy = true;
         if (navigator.vibrate) navigator.vibrate(40);
-        const r = await s.addEvent(newEvent('meal', day, slot, { base: m.base?.name || '', flex }));
+        const r = await s.addEvent(newEvent('meal', day, slot, { base: m.base?.name || '', flex, flexVar }));
         state.busy = false; state.pick = { key: '', names: new Set() };
         toast(r?.queued ? 'Segnato. Senza rete: lo invio appena torna.' : `✔ ${m.meal.name} segnato`);
         render(); break;
@@ -549,7 +577,7 @@ async function act(el) {
       case 'add-meal': state.draft.meals.push({ name: 'Pasto ' + (state.draft.meals.length + 1), time: '13:00' }); rerenderEditor(); break;
       case 'del-meal': {
         const i = +el.dataset.i; state.draft.meals.splice(i, 1);
-        state.draft.extras.forEach((x) => { if (x.slot === i) x.slot = 0; else if (x.slot > i) x.slot--; });
+        state.draft.extras.forEach((x) => { if (x.slot === 'any') return; if (x.slot === i) x.slot = 0; else if (x.slot > i) x.slot--; });
         const fix = (it) => { if (typeof it.split === 'number') it.split = it.split === i ? 'half' : it.split > i ? it.split - 1 : it.split; };
         state.draft.bases.forEach((b) => b.items.forEach(fix)); (state.draft.everyDay || []).forEach(fix);
         rerenderEditor(); break;
@@ -649,6 +677,7 @@ document.addEventListener('input', (e) => {
     let v = el.value;
     if ('num' in el.dataset) v = v.trim() === '' ? '' : num(v);
     if ('split' in el.dataset) v = /^\d+$/.test(v) ? +v : v;
+    if ('csv' in el.dataset) v = v.split(',').map((x) => x.trim()).filter(Boolean);
     setPath(state.draft, el.dataset.path, v);
     updateCalcs();
   }

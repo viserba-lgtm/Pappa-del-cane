@@ -190,3 +190,8 @@ label.inline input { width: 5.5em; margin: 0; }
 label.inline small { flex-basis: 100%; color: var(--muted); }
 .lbl { font-weight: 600; margin: 10px 0 0; }
 @media (prefers-reduced-motion: reduce) { details.ed > summary::after { transition: none; } }
+
+.variants { margin: -2px 0 4px 44px; }
+.variants p { margin: 0 0 6px; font-weight: 600; font-size: .9em; }
+.variants small { font-weight: 400; color: var(--muted); }
+.variants .chip { min-height: 40px; padding: 6px 12px; }
