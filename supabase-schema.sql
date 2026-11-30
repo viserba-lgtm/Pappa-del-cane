@@ -1,23 +1,23 @@
--- Pappa del cane: schema Supabase.
--- Da incollare in Supabase > SQL Editor > New query > Run (una volta sola).
--- Poi: Authentication > Sign In / Providers > abilita "Allow anonymous sign-ins".
+-- Pappa del cane: schema Supabase (una volta sola, da SQL Editor o con il connettore).
+-- Niente account: si entra con il link della famiglia (id + codice segreto).
+-- Le tabelle non sono leggibili direttamente: tutto passa da funzioni che
+-- controllano il codice della famiglia.
 
 create extension if not exists pgcrypto;
 
 create table if not exists public.families (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  join_code text not null default encode(gen_random_bytes(12), 'hex'),
+  code text not null default encode(gen_random_bytes(12), 'hex'),
   created_at timestamptz not null default now()
 );
 
 create table if not exists public.members (
   family_id uuid not null references public.families on delete cascade,
-  user_id uuid not null default auth.uid(),
-  display_name text not null,
+  name text not null,
   role text not null default 'sostituto' check (role in ('principale', 'sostituto')),
   joined_at timestamptz not null default now(),
-  primary key (family_id, user_id)
+  primary key (family_id, name)
 );
 
 create table if not exists public.plans (
@@ -34,71 +34,95 @@ create table if not exists public.events (
   slot int,
   data jsonb not null default '{}',
   by_name text not null,
-  by_user uuid default auth.uid(),
   cancelled boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index if not exists events_family_day on public.events (family_id, day);
 
--- chi è membro di una famiglia
-create or replace function public.is_member(f uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from members where family_id = f and user_id = auth.uid());
-$$;
-
+-- nessun accesso diretto alle tabelle
 alter table public.families enable row level security;
 alter table public.members  enable row level security;
 alter table public.plans    enable row level security;
 alter table public.events   enable row level security;
 
-drop policy if exists fam_read on public.families;
-create policy fam_read on public.families for select using (public.is_member(id));
+-- controllo del link della famiglia
+create or replace function public._fam_ok(p_family uuid, p_code text) returns void
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not exists (select 1 from families where id = p_family and code = p_code) then
+    raise exception 'Link della famiglia non valido' using errcode = '28000';
+  end if;
+end $$;
 
-drop policy if exists mem_read on public.members;
-create policy mem_read on public.members for select using (public.is_member(family_id));
-
-drop policy if exists plan_rw on public.plans;
-create policy plan_rw on public.plans for all using (public.is_member(family_id)) with check (public.is_member(family_id));
-
-drop policy if exists ev_read on public.events;
-create policy ev_read on public.events for select using (public.is_member(family_id));
-drop policy if exists ev_ins on public.events;
-create policy ev_ins on public.events for insert with check (public.is_member(family_id));
-drop policy if exists ev_upd on public.events;
-create policy ev_upd on public.events for update using (public.is_member(family_id)) with check (public.is_member(family_id));
-
--- crea la famiglia (chi la crea è "principale")
 create or replace function public.create_family(p_name text, p_display_name text, p_plan jsonb)
 returns table (f_id uuid, f_code text)
 language plpgsql security definer set search_path = public as $$
 declare fam families;
 begin
-  if auth.uid() is null then raise exception 'non autenticato'; end if;
-  insert into families (name) values (p_name) returning * into fam;
-  insert into members (family_id, user_id, display_name, role) values (fam.id, auth.uid(), p_display_name, 'principale');
+  insert into families (name) values (left(p_name, 80)) returning * into fam;
+  insert into members (family_id, name, role) values (fam.id, left(p_display_name, 40), 'principale');
   insert into plans (family_id, data) values (fam.id, p_plan);
-  return query select fam.id, fam.join_code;
+  return query select fam.id, fam.code;
 end $$;
 
--- entra con il link (id + codice); restituisce il nome della famiglia
 create or replace function public.join_family(p_family uuid, p_code text, p_display_name text)
 returns text
 language plpgsql security definer set search_path = public as $$
-declare fam families;
+declare n text;
 begin
-  if auth.uid() is null then raise exception 'non autenticato'; end if;
-  select * into fam from families where id = p_family and join_code = p_code;
-  if not found then return null; end if;
-  insert into members (family_id, user_id, display_name)
-    values (fam.id, auth.uid(), p_display_name)
-    on conflict (family_id, user_id) do update set display_name = excluded.display_name;
-  return fam.name;
+  perform _fam_ok(p_family, p_code);
+  insert into members (family_id, name) values (p_family, left(p_display_name, 40)) on conflict do nothing;
+  select name into n from families where id = p_family;
+  return n;
 end $$;
 
-revoke all on function public.create_family(text, text, jsonb) from public, anon;
-revoke all on function public.join_family(uuid, text, text) from public, anon;
-grant execute on function public.create_family(text, text, jsonb) to authenticated;
-grant execute on function public.join_family(uuid, text, text) to authenticated;
+create or replace function public.get_state(p_family uuid, p_code text, p_since date)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform _fam_ok(p_family, p_code);
+  return jsonb_build_object(
+    'plan', (select data from plans where family_id = p_family),
+    'members', coalesce((select jsonb_agg(jsonb_build_object('display_name', name, 'role', role) order by joined_at) from members where family_id = p_family), '[]'),
+    'events', coalesce((select jsonb_agg(to_jsonb(e) - 'family_id' order by e.created_at) from events e where e.family_id = p_family and e.day >= p_since), '[]')
+  );
+end $$;
 
--- aggiornamenti in tempo reale
-alter publication supabase_realtime add table public.events, public.plans;
+create or replace function public.save_plan(p_family uuid, p_code text, p_plan jsonb)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _fam_ok(p_family, p_code);
+  insert into plans (family_id, data) values (p_family, p_plan)
+    on conflict (family_id) do update set data = excluded.data, updated_at = now();
+end $$;
+
+create or replace function public.add_event(p_family uuid, p_code text, p_event jsonb)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _fam_ok(p_family, p_code);
+  insert into events (id, family_id, kind, day, slot, data, by_name, cancelled, created_at)
+  values ((p_event->>'id')::uuid, p_family, p_event->>'kind', (p_event->>'day')::date,
+          (p_event->>'slot')::int, coalesce(p_event->'data', '{}'), left(p_event->>'by_name', 40),
+          coalesce((p_event->>'cancelled')::boolean, false), coalesce((p_event->>'created_at')::timestamptz, now()))
+  on conflict (id) do update set cancelled = excluded.cancelled;
+end $$;
+
+create or replace function public.cancel_event(p_family uuid, p_code text, p_id uuid)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _fam_ok(p_family, p_code);
+  update events set cancelled = true where id = p_id and family_id = p_family;
+end $$;
+
+-- solo queste funzioni sono raggiungibili dall'app
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on function public._fam_ok(uuid, text) from public, anon, authenticated;
+grant execute on function public.create_family(text, text, jsonb) to anon, authenticated;
+grant execute on function public.join_family(uuid, text, text) to anon, authenticated;
+grant execute on function public.get_state(uuid, text, date) to anon, authenticated;
+grant execute on function public.save_plan(uuid, text, jsonb) to anon, authenticated;
+grant execute on function public.add_event(uuid, text, jsonb) to anon, authenticated;
+grant execute on function public.cancel_event(uuid, text, uuid) to anon, authenticated;

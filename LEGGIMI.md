@@ -46,19 +46,21 @@ Il piano inserito è quello di **Weed a novembre 2026**.
 Basta pubblicare la cartella su un hosting HTTPS gratuito (vedi punto 3) senza toccare `config.js`.
 In questa modalità i dati restano sul telefono e non sono condivisi.
 
-## 2. Condivisione in famiglia (Supabase, gratis, circa 10 minuti)
-1. Crea un account su supabase.com, poi **New project** (regione: Europa).
-2. **SQL Editor → New query**: incolla tutto `supabase-schema.sql` e premi **Run**.
-3. **Authentication → Sign In / Providers**: attiva **Allow anonymous sign-ins**.
-   Nessuno deve registrarsi: ogni telefono riceve un'identità anonima ed entra nella famiglia con il link.
-4. **Project Settings → API**: copia *Project URL* e la chiave *anon public* in `config.js`.
-5. Pubblica di nuovo la cartella.
-6. Apri l'app, scrivi il tuo nome e crea la famiglia. Nella scheda **Famiglia** premi
-   **Condividi il link** e mandalo su WhatsApp agli altri 3.
-   Chi apre il link scrive il nome ed entra già in modalità semplice.
+## 2. Condivisione in famiglia (Supabase, gratis)
+Nessuno deve registrarsi: chi apre il link di invito scrive il nome ed entra.
 
-Sicurezza: si vedono solo i dati della propria famiglia (regole RLS). Il link contiene un
-codice segreto: mandalo solo in famiglia.
+1. Crea un account su supabase.com (si può entrare con GitHub) e un progetto (regione: Europa).
+2. Esegui `supabase-schema.sql` (SQL Editor → New query → Run). Non serve attivare altro.
+3. Copia *Project URL* e la chiave *anon public* (Project Settings → API) in `config.js`.
+   La chiave "anon" è fatta per stare nell'app. **Non** usare la chiave "service_role".
+4. Pubblica di nuovo. Apri l'app, scrivi il tuo nome e crea la famiglia. Nella scheda **Famiglia**
+   tocca **Condividi il link** e mandalo agli altri. Chi lo apre entra in modalità semplice.
+
+Come funziona: le tabelle non sono leggibili direttamente. L'app passa da funzioni del database
+che controllano id e codice segreto della famiglia (sono nel link). Quando qualcuno segna un pasto,
+gli altri telefoni ricevono un avviso e si aggiornano. Lo fanno anche quando si riapre l'app e ogni
+minuto. Senza rete il pasto resta in coda e parte appena torna la connessione.
+Il link contiene il codice segreto: mandalo solo in famiglia.
 
 ## 3. Pubblicazione (serve HTTPS)
 La più semplice è **Netlify Drop** (app.netlify.com/drop): trascini la cartella e ricevi un indirizzo `https://…`.

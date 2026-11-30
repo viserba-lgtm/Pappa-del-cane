@@ -41,110 +41,103 @@ class LocalStore {
   async clearEvents() { this.events = []; LS.set('events', []); this.onChange(); }
 }
 
+// Dati condivisi su Supabase. Niente account: ogni chiamata porta id e codice
+// della famiglia (dal link di invito) e il database controlla che siano giusti.
+// Quando qualcuno segna qualcosa, avvisa gli altri telefoni (canale realtime
+// legato al codice) e loro ricaricano.
 class CloudStore {
   mode = 'cloud';
   plan = null; events = []; members = [];
   onChange = () => {};
-  sb = null; familyId = null; channel = null;
+  sb = null; fam = null; channel = null; timer = null;
 
   async init() {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
-    this.sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
-    const { data: { session } } = await this.sb.auth.getSession();
-    if (!session) {
-      const { error } = await this.sb.auth.signInAnonymously();
-      if (error) throw new Error('Accesso non riuscito: ' + error.message);
-    }
+    this.sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   }
 
+  async rpc(fn, args) {
+    const { data, error } = await this.sb.rpc(fn, args);
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  args(extra = {}) { return { p_family: this.fam.id, p_code: this.fam.code, ...extra }; }
+
   async createFamily(name, displayName) {
-    const { data, error } = await this.sb.rpc('create_family', { p_name: name, p_display_name: displayName, p_plan: EXAMPLE_PLAN });
-    if (error) throw error;
+    const data = await this.rpc('create_family', { p_name: name, p_display_name: displayName, p_plan: LS.get('plan', null) || EXAMPLE_PLAN });
     const row = Array.isArray(data) ? data[0] : data;
     return { id: row.f_id, code: row.f_code, name };
   }
 
   async joinFamily(id, code, displayName) {
-    const { data, error } = await this.sb.rpc('join_family', { p_family: id, p_code: code, p_display_name: displayName });
-    if (error) throw error;
-    if (!data) throw new Error('Link non valido o scaduto');
-    return { id, code, name: data };
+    const name = await this.rpc('join_family', { p_family: id, p_code: code, p_display_name: displayName });
+    if (!name) throw new Error('Link non valido');
+    return { id, code, name };
   }
 
-  async open(familyId) {
-    this.familyId = familyId;
-    // ciò che era in coda offline
-    this.events = LS.get('pending', []).filter((e) => e.family_id === familyId);
+  async open(fam) {
+    this.fam = fam;
+    this.plan = LS.get('cache-plan', null);
+    this.events = [...LS.get('cache-events', []), ...this.pending()];
+    if (this.plan) this.onChange();
     await this.refresh();
     this.channel?.unsubscribe();
-    this.channel = this.sb.channel('fam-' + familyId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `family_id=eq.${familyId}` }, () => this.refreshEvents())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'plans', filter: `family_id=eq.${familyId}` }, () => this.refreshPlan())
+    this.channel = this.sb.channel(`fam-${fam.id}-${fam.code}`)
+      .on('broadcast', { event: 'changed' }, () => this.refresh())
       .subscribe();
-    // al rientro nell'app o al ritorno della rete: riallinea
+    // al rientro nell'app, al ritorno della rete e ogni minuto: riallinea
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
     window.addEventListener('online', () => this.refresh());
+    clearInterval(this.timer); this.timer = setInterval(() => { if (!document.hidden) this.refresh(); }, 60_000);
   }
+
+  ping() { this.channel?.send({ type: 'broadcast', event: 'changed', payload: {} }).catch(() => {}); }
+  pending() { return LS.get('pending', []); }
 
   async refresh() {
     await this.flushPending();
-    await Promise.all([this.refreshPlan(), this.refreshEvents(), this.refreshMembers()]);
-  }
-  async refreshPlan() {
-    const { data, error } = await this.sb.from('plans').select('data').eq('family_id', this.familyId).maybeSingle();
-    if (!error && data) { this.plan = data.data; LS.set('cache-plan', this.plan); }
-    else if (!this.plan) this.plan = LS.get('cache-plan', null) || clone(EXAMPLE_PLAN);
+    try {
+      const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
+      const st = await this.rpc('get_state', this.args({ p_since: since }));
+      this.plan = st.plan; this.members = st.members;
+      this.events = [...st.events, ...this.pending()];
+      LS.set('cache-plan', st.plan); LS.set('cache-events', st.events);
+      this.offline = false;
+    } catch (err) {
+      this.offline = true;
+      if (/non valido/i.test(err.message)) throw err;
+    }
+    if (!this.plan) this.plan = JSON.parse(JSON.stringify(EXAMPLE_PLAN));
     this.onChange();
-  }
-  async refreshEvents() {
-    const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
-    const { data, error } = await this.sb.from('events').select('*').eq('family_id', this.familyId).gte('day', since).order('created_at');
-    const pending = LS.get('pending', []);
-    if (!error) { this.events = [...data, ...pending]; LS.set('cache-events', data); }
-    else if (!this.events.length) this.events = [...LS.get('cache-events', []), ...pending];
-    this.onChange();
-  }
-  async refreshMembers() {
-    const { data } = await this.sb.from('members').select('display_name, role').eq('family_id', this.familyId);
-    if (data) { this.members = data; this.onChange(); }
   }
 
   async flushPending() {
-    const pending = LS.get('pending', []);
-    if (!pending.length) return;
+    const list = this.pending(); if (!list.length) return;
     const left = [];
-    for (const ev of pending) {
-      const { error } = await this.sb.from('events').upsert(ev);
-      if (error) left.push(ev);
+    for (const ev of list) {
+      try { await this.rpc('add_event', this.args({ p_event: ev })); } catch { left.push(ev); }
     }
     LS.set('pending', left);
+    if (left.length < list.length) this.ping();
   }
 
   async savePlan(plan) {
-    this.plan = clone(plan); this.onChange();
-    const { error } = await this.sb.from('plans').upsert({ family_id: this.familyId, data: plan, updated_at: new Date().toISOString() });
-    if (error) throw error;
+    this.plan = JSON.parse(JSON.stringify(plan)); this.onChange();
+    await this.rpc('save_plan', this.args({ p_plan: plan }));
+    LS.set('cache-plan', plan); this.ping();
   }
 
   async addEvent(ev) {
-    const row = { ...ev, family_id: this.familyId };
-    this.events.push(row); this.onChange();
-    const { error } = await this.sb.from('events').insert(row);
-    if (error) {
-      // senza rete: resta in coda e parte appena possibile
-      LS.set('pending', [...LS.get('pending', []), row]);
-      return { queued: true };
-    }
-    return {};
+    this.events.push(ev); this.onChange();
+    try { await this.rpc('add_event', this.args({ p_event: ev })); this.ping(); return {}; }
+    catch { LS.set('pending', [...this.pending(), ev]); return { queued: true }; } // senza rete: parte appena possibile
   }
 
   async cancelEvent(id) {
-    const e = this.events.find((x) => x.id === id);
-    if (e) { e.cancelled = true; this.onChange(); }
-    const pending = LS.get('pending', []);
-    if (pending.some((p) => p.id === id)) { LS.set('pending', pending.map((p) => p.id === id ? { ...p, cancelled: true } : p)); return; }
-    const { error } = await this.sb.from('events').update({ cancelled: true }).eq('id', id);
-    if (error) throw error;
+    const e = this.events.find((x) => x.id === id); if (e) { e.cancelled = true; this.onChange(); }
+    const pend = this.pending();
+    if (pend.some((p) => p.id === id)) { LS.set('pending', pend.map((p) => (p.id === id ? { ...p, cancelled: true } : p))); return; }
+    await this.rpc('cancel_event', this.args({ p_id: id })); this.ping();
   }
 
   async resetExample() { await this.savePlan(EXAMPLE_PLAN); }

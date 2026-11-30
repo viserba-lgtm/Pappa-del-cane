@@ -634,7 +634,7 @@ async function act(el) {
         state.error = null; el.disabled = true;
         state.family = await s.createFamily(f, n); LS.set('family', state.family);
         state.me = { name: n, role: 'principale' }; LS.set('me', state.me);
-        await s.open(state.family.id); go('famiglia'); break;
+        await s.open(state.family); go('famiglia'); break;
       }
       case 'join': {
         const n = $('#w-name').value.trim(); if (!n) return toast('Scrivi il tuo nome');
@@ -642,7 +642,7 @@ async function act(el) {
         state.family = await s.joinFamily(f, c, n); LS.set('family', state.family);
         state.me = { name: n, role: 'sostituto' }; LS.set('me', state.me);
         state.simple = true; LS.set('simple', true);
-        await s.open(state.family.id); go('adesso'); break;
+        await s.open(state.family); go('adesso'); break;
       }
     }
   } catch (err) {
@@ -718,7 +718,7 @@ async function start() {
     state.store = await createStore();
     state.store.onChange = () => { state.plan = state.store.plan; state.events = state.store.events; state.members = state.store.members; render(); };
     if (state.store.mode === 'local') await state.store.open();
-    else if (state.family && route().path !== 'unisciti') await state.store.open(state.family.id);
+    else if (state.family && route().path !== 'unisciti') await state.store.open(state.family);
     else state.plan = null;
     if (state.store.mode === 'cloud' && (!state.family || route().path === 'unisciti')) $('#app').innerHTML = viewWelcome();
     else render();
