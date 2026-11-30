@@ -79,6 +79,11 @@ function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+// solo l'amministratore (chi ha creato la famiglia) cambia piano, percentuali e peso
+const isAdmin = () => !!state.store?.isAdmin;
+const adminName = () => state.members.find((m) => m.role === 'principale')?.display_name || 'chi ha creato la famiglia';
+const ROLE_TXT = { principale: 'amministratore', sostituto: 'famiglia' };
+
 // ---------- logica della giornata ----------
 const liveEvents = () => state.events.filter((e) => !e.cancelled);
 const mealEvents = (day) => liveEvents().filter((e) => e.kind === 'meal' && e.day === day);
@@ -211,7 +216,7 @@ function viewAdesso() {
 
 function banners() {
   const b = [];
-  if (state.plan.isExample) b.push('<div class="banner">Piano di Weed di novembre 2026, inserito da Claude. Controllalo nella scheda <a href="#piano">Piano</a>.</div>');
+  if (state.plan.isExample && isAdmin()) b.push('<div class="banner">Piano di Weed di novembre 2026, inserito da Claude. Controllalo nella scheda <a href="#piano">Piano</a>.</div>');
   if (state.store.mode === 'local') b.push('<div class="banner muted">Versione di prova: per ora i dati restano solo su questo telefono.</div>');
   return b.join('');
 }
@@ -335,7 +340,9 @@ function viewSettimana() {
       <p>Nel piano: <b>${esc(fmtN(p.dog.weightKg))} kg × ${esc(fmtN(p.dosePct, 2))}% = ${esc(fmtG(dailyTotal()))} al giorno</b></p>
       ${pesi.length ? `<ul class="plain">${pesi.map((e) => `<li><b>${esc(fmtN(e.data.peso))} kg</b> · ${esc(dayLabel(e.day))} · ${esc(e.by_name)}</li>`).join('')}</ul>`
         : '<p class="hint">Quando la pesi, scrivilo nelle <a href="#note">Note</a>.</p>'}
-      ${lastPeso && num(lastPeso) !== num(p.dog.weightKg) ? `<button class="sec" data-act="use-weight" data-kg="${esc(lastPeso)}">Usa ${esc(fmtN(lastPeso))} kg per calcolare la dose</button>` : ''}
+      ${lastPeso && num(lastPeso) !== num(p.dog.weightKg) ? (isAdmin()
+        ? `<button class="sec" data-act="use-weight" data-kg="${esc(lastPeso)}">Usa ${esc(fmtN(lastPeso))} kg per calcolare la dose</button>`
+        : `<p class="hint">Il nuovo peso lo vede ${esc(adminName())}: la dose la cambia solo l'amministratore.</p>`) : ''}
     </section>`;
 }
 
@@ -455,12 +462,18 @@ function viewFamiglia() {
       <p>Manda questo link agli altri. Lo aprono, scrivono il nome e sono dentro.</p>
       <input readonly value="${esc(link)}" id="invite">
       <button class="big" data-act="share" data-link="${esc(link)}">Condividi il link</button>
-      <h3>Chi c'è</h3><ul class="plain">${state.members.map((m) => `<li>${esc(m.display_name)} <small>(${esc(m.role)})</small></li>`).join('')}</ul>
-    </section>` : '<section class="card"><h3>Condivisione</h3><p>Per ora i dati restano su questo telefono. La condivisione con la famiglia è il prossimo passo.</p></section>'}
+      <h3>Chi c'è</h3><ul class="plain">${state.members.map((m) => `<li>${esc(m.display_name)} <small>(${esc(ROLE_TXT[m.role] || m.role)})</small></li>`).join('')}</ul>
+    </section>
+    ${isAdmin() ? `<section class="card"><h3>Sei l'amministratore</h3>
+      <p>Solo tu puoi cambiare il piano, le percentuali e il peso. Gli altri segnano pasti e note.</p>
+      <p class="hint">Se cambi telefono, o vuoi usare anche un tablet, apri lì questo link. <b>Non mandarlo agli altri</b>: chi lo apre può cambiare il piano.</p>
+      <button class="sec" data-act="share" data-link="${esc(link + '&a=' + state.family.admin)}" data-admin="1">Copia il link da amministratore</button>
+    </section>` : `<section class="card"><h3>Il piano</h3><p>Il piano e le dosi li cambia solo <b>${esc(adminName())}</b>. Tu puoi segnare pasti e note.</p></section>`}`
+    : '<section class="card"><h3>Condivisione</h3><p>Per ora i dati restano su questo telefono. La condivisione con la famiglia è il prossimo passo.</p></section>'}
     <section class="card"><h3>Il piano</h3><div class="rules">${esc(state.plan.rules || '').replace(/\n/g, '<br>')}</div></section>
     <section class="card"><h3>Dati</h3>
       <button class="sec" data-act="export">Scarica una copia dei dati (JSON)</button>
-      <label class="sec filebtn">Carica un piano da file<input type="file" accept="application/json" id="import"></label>
+      ${isAdmin() ? '<label class="sec filebtn">Carica un piano da file<input type="file" accept="application/json" id="import"></label>' : ''}
       ${state.store.clearEvents ? '<button class="sec danger" data-act="clear-events">Ricomincia da zero (cancella le prove)</button>' : ''}
     </section>`;
 }
@@ -469,7 +482,7 @@ function viewFamiglia() {
 function viewWelcome() {
   const cloud = state.store.mode === 'cloud';
   if (route().path === 'unisciti' && cloud) {
-    return `<div class="welcome"><h1>🐕 Pappa del cane</h1><p>Ti hanno invitato a seguire il cane di famiglia.</p>
+    return `<div class="welcome"><h1>🐕 Pappa del cane</h1><p>${route().q.a ? 'Link da amministratore: su questo telefono potrai cambiare il piano.' : 'Ti hanno invitato a seguire il cane di famiglia.'}</p>
       <label>Come ti chiami?<input id="w-name" autocomplete="given-name" placeholder="Es. Anna"></label>
       <button class="big ok" data-act="join">Entra</button>${errorBox()}</div>`;
   }
@@ -500,7 +513,7 @@ function render() {
     app.innerHTML = viewWelcome(); $('#tabs').innerHTML = ''; return;
   }
   let { path } = route();
-  const tabs = state.simple ? TABS.filter((t) => SIMPLE_TABS.includes(t[0])) : TABS;
+  const tabs = (state.simple ? TABS.filter((t) => SIMPLE_TABS.includes(t[0])) : TABS).filter((t) => t[0] !== 'piano' || isAdmin());
   if (!tabs.some((t) => t[0] === path)) path = 'adesso';
   if (path !== 'piano') state.draft = null;
   // non ridisegnare mentre si scrive nell'editor (aggiornamenti in tempo reale)
@@ -614,6 +627,7 @@ async function act(el) {
       }
       case 'share': {
         const link = el.dataset.link;
+        if (el.dataset.admin) { await navigator.clipboard.writeText(link).then(() => toast('Link da amministratore copiato'), () => prompt('Copia il link:', link)); break; }
         if (navigator.share) await navigator.share({ title: 'Pappa del cane', text: `Ecco il link per sapere cosa dare a ${state.plan.dog.name}:`, url: link }).catch(() => {});
         else { await navigator.clipboard.writeText(link); toast('Link copiato'); }
         break;
@@ -638,10 +652,15 @@ async function act(el) {
       }
       case 'join': {
         const n = $('#w-name').value.trim(); if (!n) return toast('Scrivi il tuo nome');
-        const { f, c } = route().q; state.error = null; el.disabled = true;
-        state.family = await s.joinFamily(f, c, n); LS.set('family', state.family);
-        state.me = { name: n, role: 'sostituto' }; LS.set('me', state.me);
-        state.simple = true; LS.set('simple', true);
+        const { f, c, a: adm } = route().q; state.error = null; el.disabled = true;
+        state.family = await s.joinFamily(f, c, n);
+        // link da amministratore (un altro telefono di chi ha creato la famiglia)
+        const admin = adm && await s.checkAdmin(state.family, adm);
+        if (admin) state.family.admin = adm;
+        LS.set('family', state.family);
+        state.me = { name: n, role: admin ? 'principale' : 'sostituto' }; LS.set('me', state.me);
+        state.simple = !admin; LS.set('simple', state.simple);
+        if (admin) toast('Sei entrato come amministratore');
         await s.open(state.family); go('adesso'); break;
       }
     }
@@ -718,7 +737,13 @@ async function start() {
     state.store = await createStore();
     state.store.onChange = () => { state.plan = state.store.plan; state.events = state.store.events; state.members = state.store.members; render(); };
     if (state.store.mode === 'local') await state.store.open();
-    else if (state.family && route().path !== 'unisciti') await state.store.open(state.family);
+    else if (state.family && route().path !== 'unisciti') {
+      await state.store.open(state.family);
+      // famiglia creata prima del codice amministratore: lo prende il telefono di chi l'ha creata
+      if (!state.family.admin && state.me?.role === 'principale') {
+        try { state.family.admin = await state.store.claimAdmin(); LS.set('family', state.family); render(); } catch { /* già preso o senza rete */ }
+      }
+    }
     else state.plan = null;
     if (state.store.mode === 'cloud' && (!state.family || route().path === 'unisciti')) $('#app').innerHTML = viewWelcome();
     else render();

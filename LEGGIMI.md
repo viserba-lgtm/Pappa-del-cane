@@ -56,6 +56,11 @@ Nessuno deve registrarsi: chi apre il link di invito scrive il nome ed entra.
 4. Pubblica di nuovo. Apri l'app, scrivi il tuo nome e crea la famiglia. Nella scheda **Famiglia**
    tocca **Condividi il link** e mandalo agli altri. Chi lo apre entra in modalità semplice.
 
+**Chi cambia il piano**: solo chi crea la famiglia (l'amministratore). Gli altri segnano pasti e note,
+ma non vedono la scheda Piano e non possono cambiare percentuali, dosi o peso. Il controllo lo fa il database
+con un codice amministratore che resta sul telefono di chi ha creato la famiglia. Per usare un altro telefono
+o un tablet: scheda **Famiglia** → **Copia il link da amministratore** e aprilo lì. Non mandarlo agli altri.
+
 Come funziona: le tabelle non sono leggibili direttamente. L'app passa da funzioni del database
 che controllano id e codice segreto della famiglia (sono nel link). Quando qualcuno segna un pasto,
 gli altri telefoni ricevono un avviso e si aggiornano. Lo fanno anche quando si riapre l'app e ogni

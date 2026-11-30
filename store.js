@@ -13,6 +13,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 
 class LocalStore {
   mode = 'local';
+  isAdmin = true; // sul telefono da solo si può sempre cambiare il piano
   plan = null; events = []; members = [];
   onChange = () => {};
 
@@ -51,6 +52,9 @@ class CloudStore {
   onChange = () => {};
   sb = null; fam = null; channel = null; timer = null;
 
+  // solo chi ha il codice amministratore (resta sul suo telefono) può cambiare il piano
+  get isAdmin() { return !!this.fam?.admin; }
+
   async init() {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
     this.sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -66,8 +70,12 @@ class CloudStore {
   async createFamily(name, displayName) {
     const data = await this.rpc('create_family', { p_name: name, p_display_name: displayName, p_plan: LS.get('plan', null) || EXAMPLE_PLAN });
     const row = Array.isArray(data) ? data[0] : data;
-    return { id: row.f_id, code: row.f_code, name };
+    return { id: row.f_id, code: row.f_code, admin: row.f_admin, name };
   }
+
+  // famiglie create prima del codice amministratore: lo prende (una volta sola) il telefono di chi l'ha creata
+  async claimAdmin() { return this.rpc('claim_admin', this.args()); }
+  async checkAdmin(fam, admin) { return this.rpc('check_admin', { p_family: fam.id, p_code: fam.code, p_admin: admin }); }
 
   async joinFamily(id, code, displayName) {
     const name = await this.rpc('join_family', { p_family: id, p_code: code, p_display_name: displayName });
@@ -122,8 +130,9 @@ class CloudStore {
   }
 
   async savePlan(plan) {
+    if (!this.isAdmin) throw new Error('Solo l\'amministratore può cambiare il piano');
+    await this.rpc('save_plan', this.args({ p_admin: this.fam.admin, p_plan: plan }));
     this.plan = JSON.parse(JSON.stringify(plan)); this.onChange();
-    await this.rpc('save_plan', this.args({ p_plan: plan }));
     LS.set('cache-plan', plan); this.ping();
   }
 
