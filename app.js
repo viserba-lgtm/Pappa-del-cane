@@ -492,7 +492,12 @@ function viewWelcome() {
       <label>Come ti chiami?<input id="w-name" placeholder="Es. Fiore"></label>
       <label>Nome della famiglia<input id="w-fam" placeholder="Es. Casa di Weed"></label>
       <button class="big ok" data-act="create">Crea la famiglia</button>
-      <p class="hint">Hai ricevuto un link? Aprilo direttamente dal messaggio.</p>${errorBox()}</div>`;
+      ${errorBox()}
+      <h2>Hai già un link?</h2>
+      <p class="hint">La famiglia esiste già? Non crearne un'altra: incolla qui il link che hai ricevuto (o il tuo link da amministratore).
+        Su iPhone serve per l'app aggiunta alla schermata Home.</p>
+      <label>Link della famiglia<input id="w-link" inputmode="url" autocomplete="off" placeholder="https://…#unisciti?f=…"></label>
+      <button class="big" data-act="paste-link">Entra con il link</button></div>`;
   }
   return `<div class="welcome"><h1>🐕 Pappa del cane</h1><p>Come ti chiami? Il nome compare quando segni un pasto.</p>
     <label>Il tuo nome<input id="w-name" placeholder="Es. Fiore"></label>
@@ -649,6 +654,12 @@ async function act(el) {
         state.family = await s.createFamily(f, n); LS.set('family', state.family);
         state.me = { name: n, role: 'principale' }; LS.set('me', state.me);
         await s.open(state.family); go('famiglia'); break;
+      }
+      case 'paste-link': {
+        const m = ($('#w-link').value || '').match(/unisciti\?([^\s#]+)/);
+        const q = m && new URLSearchParams(m[1]);
+        if (!q?.get('f') || !q.get('c')) return toast('Il link non sembra quello giusto: copialo di nuovo');
+        state.error = null; go('unisciti?' + m[1]); render(); break;
       }
       case 'join': {
         const n = $('#w-name').value.trim(); if (!n) return toast('Scrivi il tuo nome');
