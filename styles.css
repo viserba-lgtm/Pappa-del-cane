@@ -157,7 +157,9 @@ html.simple .big { min-height: 80px; }
 .pick .box { flex: 0 0 32px; height: 32px; border-radius: 8px; border: 2px solid var(--muted); display: grid; place-items: center; font-weight: 800; }
 .pick.on { background: var(--tag); border-color: var(--ok); }
 .pick.on .box { background: var(--ok); border-color: var(--ok); color: var(--brand-ink); }
-.given { margin: 0; color: var(--ok); font-weight: 600; }
+.given { margin: 0; color: var(--muted); font-size: .9em; }
+.given small { font-size: .9em; }
+.given-list { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 4px; }
 .dose { display: flex; gap: 10px; align-items: flex-end; }
 .dose label { flex: 1; margin: 0; }
 .dose .x { font-size: 1.4em; padding-bottom: 10px; color: var(--muted); }

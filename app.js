@@ -154,15 +154,15 @@ function mealCard(m) {
   const totG = inBowl.reduce((a, f) => a + (f.g || 0), 0);
   const pcs = inBowl.filter((f) => f.g == null).map((f) => f.text);
 
+  const pickBtn = (f) => `<button class="pick ${state.pick.names.has(f.it.name) ? 'on' : ''}" data-act="pick" data-name="${esc(f.it.name)}" aria-pressed="${state.pick.names.has(f.it.name)}">
+      <span class="box">${state.pick.names.has(f.it.name) ? '✔' : ''}</span>
+      <span>${f.extra ? `<b>${esc(f.it.name)}</b> · ${esc(f.text)}` : `<b>${esc(f.text)}</b> ${esc(f.it.name)}`}<small>${state.pick.names.has(f.it.name) ? 'lo metto in questo pasto' : 'tocca se lo metti in questo pasto'}</small></span>
+    </button>${f.variants?.length && state.pick.names.has(f.it.name) ? variantChips(f) : ''}`;
+  const done = m.flex.filter((f) => f.givenBy);
   const flexBox = m.flex.length ? `<div class="flex">
-      <h3>A pranzo o a cena (una volta al giorno)</h3>
-      ${m.flex.map((f) => f.givenBy
-        ? `<p class="given">✔ ${esc(f.text)} ${esc(f.it.name)}${f.givenBy.data?.flexVar?.[f.it.name] ? ` (${esc(f.givenBy.data.flexVar[f.it.name])})` : ''}: già dato a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')} da ${esc(f.givenBy.by_name)}</p>`
-        : `<button class="pick ${state.pick.names.has(f.it.name) ? 'on' : ''}" data-act="pick" data-name="${esc(f.it.name)}" aria-pressed="${state.pick.names.has(f.it.name)}">
-            <span class="box">${state.pick.names.has(f.it.name) ? '✔' : ''}</span>
-            <span>${f.extra ? `<b>${esc(f.it.name)}</b> · ${esc(f.text)}` : `<b>${esc(f.text)}</b> ${esc(f.it.name)}`}<small>${state.pick.names.has(f.it.name) ? 'lo metto in questo pasto' : 'tocca se lo metti in questo pasto'}</small></span>
-          </button>${f.variants?.length && state.pick.names.has(f.it.name) ? variantChips(f) : ''}`).join('')}
+      ${todo.length ? `<h3>${m.last ? 'Da dare ancora oggi' : 'A pranzo o a cena: tocca cosa metti adesso'}</h3>${todo.map(pickBtn).join('')}` : ''}
       ${m.last && todo.some((f) => !state.pick.names.has(f.it.name)) ? '<p class="warn">È l\'ultimo pasto: oggi non l\'ha ancora avuto.</p>' : ''}
+      ${done.length ? `<div class="given-list"><h3>Già dato oggi</h3>${done.map((f) => `<p class="given">✔ ${esc(f.it.name)}${f.givenBy.data?.flexVar?.[f.it.name] ? ` (${esc(f.givenBy.data.flexVar[f.it.name])})` : ''} · ${esc(f.text)} <small>a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')}, da ${esc(f.givenBy.by_name)}</small></p>`).join('')}</div>` : ''}
     </div>` : '';
 
   return `<section class="card now">
