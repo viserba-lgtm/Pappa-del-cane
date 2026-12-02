@@ -46,7 +46,7 @@ const state = {
   me: LS.get('me', null),
   family: LS.get('family', null),
   simple: LS.get('simple', false),
-  draft: null, busy: false, error: null, noteDraft: {},
+  draft: null, busy: false, error: null, noteDraft: {}, savedNote: null,
   pick: { key: '', names: new Set() },
   openEd: new Set(), // righe aperte nell'editor del piano // ala/frattaglie scelte per il pasto che si sta segnando
 };
@@ -207,11 +207,14 @@ function viewAdesso() {
     <button class="sec" data-act="go" data-to="note">✎ Scrivi una nota (appetito, feci, peso…)</button>
   </section>`;
 
-  const lastNote = liveEvents().filter((e) => e.kind === 'note').at(-1);
-  const noteCard = lastNote ? `<section class="card"><h3>Ultima nota</h3>${noteHtml(lastNote)}</section>` : '';
+  // le note di oggi stanno in alto, così chi apre l'app le vede subito; altrimenti l'ultima nota in fondo
+  const notes = liveEvents().filter((e) => e.kind === 'note');
+  const todayNotes = notes.filter((e) => e.day === today).reverse();
+  const todayCard = todayNotes.length ? `<section class="card notes-today"><h3>✎ Note di oggi</h3>${todayNotes.map(noteHtml).join('')}</section>` : '';
+  const noteCard = !todayNotes.length && notes.length ? `<section class="card"><h3>Ultima nota</h3>${noteHtml(notes.at(-1))}</section>` : '';
 
   return header(p.dog.name, `${GIORNI[weekday(today)]} ${parseDay(today).getDate()} ${MESI[parseDay(today).getMonth()]}`)
-    + banners() + (allDone ? '' : mealCard(n)) + timeline + thawCard() + weeklyCard() + (allDone ? mealCard(n) : '') + noteCard;
+    + banners() + (allDone ? '' : mealCard(n)) + timeline + todayCard + thawCard() + weeklyCard() + (allDone ? mealCard(n) : '') + noteCard;
 }
 
 function banners() {
@@ -287,8 +290,12 @@ function viewNote() {
     <fieldset><legend>${NOTE_LABEL[k]}</legend><div class="chips">
       ${opts.map((o) => `<button class="chip ${nd[k] === o ? 'on' : ''}" data-act="chip" data-k="${k}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}
     </div></fieldset>`).join('');
-  const list = liveEvents().filter((e) => e.kind === 'note').slice(-40).reverse();
-  return header('Note', 'Per chi ti sostituisce e per il nutrizionista') + `
+  const list = liveEvents().filter((e) => e.kind === 'note' && e.id !== state.savedNote).slice(-40).reverse();
+  // appena salvata: la nota compare in cima, così si vede che è andata (e si può annullare)
+  const saved = state.savedNote && liveEvents().find((e) => e.id === state.savedNote);
+  const savedCard = saved ? `<section class="card saved"><h3>✔ Nota salvata: la vedono tutti</h3>${noteHtml(saved)}
+      <button class="link" data-act="undo" data-id="${esc(saved.id)}">annulla questa nota</button></section>` : '';
+  return header('Note', 'Per chi ti sostituisce e per il nutrizionista') + savedCard + `
     <section class="card">
       ${groups}
       <label>Peso di oggi (kg), se l'hai pesata<input id="note-peso" inputmode="decimal" placeholder="es. 28" value="${esc(nd.peso || '')}"></label>
@@ -521,6 +528,7 @@ function render() {
   const tabs = (state.simple ? TABS.filter((t) => SIMPLE_TABS.includes(t[0])) : TABS).filter((t) => t[0] !== 'piano' || isAdmin());
   if (!tabs.some((t) => t[0] === path)) path = 'adesso';
   if (path !== 'piano') state.draft = null;
+  if (path !== 'note') state.savedNote = null;
   // non ridisegnare mentre si scrive nell'editor (aggiornamenti in tempo reale)
   if (path === 'piano' && app.dataset.view === 'piano' && document.activeElement?.closest('#editor')) return;
   const views = { adesso: viewAdesso, note: viewNote, settimana: viewSettimana, piano: viewPiano, famiglia: viewFamiglia };
@@ -588,8 +596,9 @@ async function act(el) {
         const pesoTxt = $('#note-peso').value.trim();
         const data = { ...state.noteDraft, testo: $('#note-text').value.trim(), peso: pesoTxt ? num(pesoTxt) : undefined };
         if (!data.testo && !data.peso && !Object.keys(NOTE_CHIPS).some((k) => data[k])) { toast('Scegli almeno una voce o scrivi qualcosa'); return; }
-        await s.addEvent(newEvent('note', dayStr(), null, data));
-        state.noteDraft = {}; toast('Nota salvata'); render(); break;
+        const ev = newEvent('note', dayStr(), null, data);
+        await s.addEvent(ev);
+        state.noteDraft = {}; state.savedNote = ev.id; toast('Nota salvata'); render(); window.scrollTo(0, 0); break;
       }
       // editor del piano
       case 'add-meal': state.draft.meals.push({ name: 'Pasto ' + (state.draft.meals.length + 1), time: '13:00' }); rerenderEditor(); break;
