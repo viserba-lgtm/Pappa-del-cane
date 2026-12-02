@@ -50,7 +50,7 @@ const state = {
   me: LS.get('me', null),
   family: LS.get('family', null),
   simple: LS.get('simple', false),
-  draft: null, busy: false, error: null, noteDraft: {}, savedNote: null,
+  draft: null, busy: false, error: null, noteDraft: {}, savedNote: null, stockForm: null,
   pick: { key: '', names: new Set() },
   openEd: new Set(), // righe aperte nell'editor del piano // ala/frattaglie scelte per il pasto che si sta segnando
 };
@@ -137,6 +137,143 @@ function nextMeal() {
   return mealPlan(addDays(today, 1), 0);
 }
 
+
+// ---------- scorte ----------
+// Si segna quanto si compra; l'app scala quello che il piano prevede nei pasti segnati
+// e dice quanto resta e fino a quando basta. Niente calcoli nutrizionali: solo il piano.
+// Unità di acquisto suggerite e anticipo dell'avviso (giorni); si possono cambiare quando si segna.
+const STOCK_HINTS = {
+  carne: { pack: 450, packName: 'sacchetti', lead: 7 },
+  'trippa verde': { pack: 500, packName: 'pacchi', lead: 14 },
+  frattaglie: { pack: 500, packName: 'pacchi', lead: 14 },
+  pesce: { lead: 3 },
+  ricotta: { lead: 2 },
+};
+const PLURAL = { 'ala di pollo': 'ali di pollo', uovo: 'uova', ala: 'ali' };
+const pieces = (s) => PLURAL[keyOf(s.piece)] || (s.piece ? `pezzi (${s.piece})` : 'pezzi');
+const keyOf = (name) => String(name || '').trim().toLowerCase();
+const amountOf = (it) => (it.mode === 'pz' ? (parseInt(String(it.value), 10) || 1) : (qtyOf(it).g || 0));
+
+// cosa si tiene in scorta: gli ingredienti del piano (non quelli "in aggiunta") e gli extra a settimana (uovo)
+function stockItems(plan = state.plan) {
+  const seen = new Map();
+  for (const it of [...plan.bases.flatMap((b) => b.items), ...(plan.everyDay || [])]) {
+    const key = keyOf(it.name); if (!key || isAdd(it) || seen.has(key)) continue;
+    const unit = it.mode === 'pz' ? 'pz' : 'g';
+    seen.set(key, { key, name: it.name.trim(), unit, piece: unit === 'pz' ? String(it.value || '').replace(/^\s*\d+\s*/, '') : '' });
+  }
+  for (const x of plan.extras.filter((e) => num(e.perWeek) > 0)) {
+    const key = keyOf(x.name); if (!seen.has(key)) seen.set(key, { key, name: x.name, unit: 'pz', extraId: x.id, piece: x.name.toLowerCase() });
+  }
+  return [...seen.values()];
+}
+
+// quanto serve in un giorno secondo il piano
+function dayNeed(day, s) {
+  if (s.extraId) { const x = state.plan.extras.find((e) => e.id === s.extraId); return x ? num(x.perWeek) / 7 : 0; }
+  return dayPlan(day).items.filter((it) => keyOf(it.name) === s.key).reduce((a, it) => a + amountOf(it), 0);
+}
+
+// quanto ha usato un pasto (o un extra) segnato
+function usedBy(e, s) {
+  if (s.extraId) return e.kind === 'extra' && e.data?.extraId === s.extraId ? 1 : 0;
+  if (e.kind !== 'meal') return 0;
+  const n = state.plan.meals.length; let used = 0;
+  for (const it of dayPlan(e.day).items) {
+    if (keyOf(it.name) !== s.key) continue;
+    const sp = it.split ?? 'half'; const q = amountOf(it);
+    if (sp === 'half') used += q / n;
+    else if (sp === 'any') { if ((e.data?.flex || []).includes(it.name)) used += q; }
+    else if (+sp === e.slot) used += q;
+  }
+  return used;
+}
+
+function stockState(s) {
+  const evs = liveEvents().filter((e) => e.kind === 'stock' && e.data?.key === s.key).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  if (!evs.length) return null;
+  let i = -1; evs.forEach((e, k) => { if (e.data.mode === 'set') i = k; });
+  const from = evs[Math.max(i, 0)].created_at;
+  let qty = i >= 0 ? num(evs[i].data.qty) : 0;
+  evs.slice(i + 1).forEach((e) => { if (e.data.mode === 'add') qty += num(e.data.qty); });
+  const used = liveEvents().filter((e) => e.created_at >= from).reduce((a, e) => a + usedBy(e, s), 0);
+  const last = [...evs].reverse().find((e) => num(e.data.pack)) || null;
+  const hint = STOCK_HINTS[s.key] || {};
+  const pack = last ? num(last.data.pack) : hint.pack || 0;
+  const packName = (last?.data.packName) || hint.packName || 'pacchi';
+  const left = qty - used;
+  // fino a quando basta: si scala giorno per giorno quello che il piano prevede (oggi: solo quello che manca)
+  const today = dayStr();
+  const usedToday = liveEvents().filter((e) => e.day === today).reduce((a, e) => a + usedBy(e, s), 0);
+  let rest = left; let until = null; let any = false;
+  for (let k = 0; k < 400; k++) {
+    const d = addDays(today, k);
+    const need = k === 0 ? Math.max(0, dayNeed(d, s) - usedToday) : dayNeed(d, s);
+    if (need > 0) any = true;
+    if (rest < need - 1e-6) { until = d; break; }
+    rest -= need;
+  }
+  const days = until ? Math.round((parseDay(until) - parseDay(today)) / 864e5) : null;
+  return { left, pack, packName, until: any ? until : null, days, lead: hint.lead ?? (s.unit === 'pz' ? 3 : 4), since: from };
+}
+
+function fmtStock(s, st) {
+  const v = Math.max(0, st.left);
+  if (s.unit === 'pz') { const n = Math.floor(v + 1e-6); return `${fmtN(n, 0)} ${n === 1 ? s.piece || 'pezzo' : pieces(s)}`; }
+  if (st.pack) return `${fmtN(Math.round((v / st.pack) * 2) / 2)} ${st.packName} da ${fmtG(st.pack)} (${fmtG(Math.round(v))})`;
+  return fmtG(Math.round(v));
+}
+// "finisce domani", "basta fino a venerdì 18 dicembre"
+function untilText(st) {
+  if (st.left <= 0 || st.days === 0) return 'finita: per oggi non basta';
+  if (st.until == null) return '';
+  // entro una settimana: per quale giorno non basta (più chiaro di "fino a"); più avanti: fino a quando basta
+  if (st.days <= 7) return `non basta per ${dayLabel(st.until).toLowerCase()}`;
+  return `basta fino a ${dayLabel(addDays(st.until, -1)).toLowerCase()}`;
+}
+
+// avviso in Adesso: cosa sta per finire
+function stockAlertCard() {
+  const list = stockItems().map((s) => ({ s, st: stockState(s) })).filter(({ st }) => st && (st.left <= 0 || (st.days != null && st.days <= st.lead)));
+  if (!list.length) return '';
+  return `<section class="card stock-alert"><h3>🛒 Da comprare</h3><ul class="plain">${list.map(({ s, st }) =>
+    `<li><b>${esc(s.name)}</b>: restano ${esc(fmtStock(s, st))}. <span class="warn-t">${esc(untilText(st))}</span>${st.lead >= 14 ? ' · <b>ordina la spedizione</b>' : ''}</li>`).join('')}</ul>
+    ${state.simple ? '' : '<button class="sec small" data-act="go" data-to="settimana">Segna cosa hai comprato</button>'}</section>`;
+}
+
+// scheda Scorte (in Settimana)
+function stockCard() {
+  const items = stockItems(); const f = state.stockForm;
+  const rowHtml = (s) => {
+    const st = stockState(s);
+    const form = f?.key === s.key ? stockForm(s, st, f.mode) : '';
+    const status = st ? `<span class="n">${esc(fmtStock(s, st))}<small>${esc(untilText(st))}${st.days != null && st.days <= st.lead && st.left > 0 ? ' · da ricomprare' : ''}</small></span>`
+      : '<span class="n"><small>non ancora segnata</small></span>';
+    return `<li class="stock ${st && (st.left <= 0 || (st.days != null && st.days <= st.lead)) ? 'low' : ''}">
+      <div class="stock-head"><b>${esc(s.name)}</b>${status}</div>
+      ${form || `<div class="stock-btns"><button class="sec small" data-act="stock-open" data-key="${esc(s.key)}" data-mode="add">+ Ho comprato</button>
+        ${st ? `<button class="link" data-act="stock-open" data-key="${esc(s.key)}" data-mode="set">correggi</button>` : ''}</div>`}
+    </li>`;
+  };
+  return `<section class="card"><h3>📦 Scorte</h3>
+    <p class="hint">Segna quanto compri: l'app scala ogni pasto segnato e ti avvisa prima che finisca.</p>
+    <ul class="stock-list">${items.map(rowHtml).join('')}</ul></section>`;
+}
+
+function stockForm(s, st, mode) {
+  const hint = STOCK_HINTS[s.key] || {};
+  const pack = st?.pack || hint.pack || ''; const packName = st?.packName || hint.packName || 'pacchi';
+  const units = s.unit === 'pz' ? [['pz', pieces(s)]] : [...(pack ? [['pack', packName]] : []), ['kg', 'kg'], ['g', 'g']];
+  return `<div class="stock-form">
+    <p>${mode === 'set' ? 'Quanto ne hai adesso, in tutto?' : 'Quanto hai comprato?'}</p>
+    <div class="row"><input id="st-qty" inputmode="decimal" placeholder="es. ${s.unit === 'pz' ? '20' : pack ? '20' : '2'}" aria-label="Quantità">
+      <select id="st-unit" aria-label="Unità">${units.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+    ${s.unit === 'g' ? `<label class="inline">${esc(packName[0].toUpperCase() + packName.slice(1))}: ognuno pesa <input id="st-pack" inputmode="decimal" value="${esc(pack)}" aria-label="Grammi di un pacco"> g</label>` : ''}
+    <div class="row"><button class="big ok" data-act="stock-save" data-key="${esc(s.key)}" data-mode="${mode}">Salva</button>
+      <button class="sec" data-act="stock-close">Annulla</button></div>
+  </div>`;
+}
+
 // ---------- viste ----------
 function header(title, sub = '') {
   return `<header class="top"><h1>${esc(title)}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</header>`;
@@ -218,7 +355,7 @@ function viewAdesso() {
   const noteCard = !todayNotes.length && notes.length ? `<section class="card"><h3>Ultima nota</h3>${noteHtml(notes.at(-1))}</section>` : '';
 
   return header(p.dog.name, `${GIORNI[weekday(today)]} ${parseDay(today).getDate()} ${MESI[parseDay(today).getMonth()]}`)
-    + banners() + (allDone ? '' : mealCard(n)) + timeline + todayCard + thawCard() + weeklyCard() + (allDone ? mealCard(n) : '') + noteCard;
+    + banners() + (allDone ? '' : mealCard(n)) + timeline + todayCard + stockAlertCard() + thawCard() + weeklyCard() + (allDone ? mealCard(n) : '') + noteCard;
 }
 
 function banners() {
@@ -335,11 +472,12 @@ function viewSettimana() {
   const pesi = liveEvents().filter((e) => e.kind === 'note' && e.data?.peso).slice(-8).reverse();
   const lastPeso = pesi[0]?.data.peso;
 
-  return header('Settimana', 'Menu e spesa') + `
+  return header('Settimana', 'Menu, scorte e spesa') + `
     <section class="card"><div class="tablewrap"><table class="week">
       <thead><tr><th></th><th>Base proteica</th><th class="c">${p.meals.map((m) => esc(m.name[0])).join(' ')}</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
       ${dailyHint(p)}</section>
+    ${stockCard()}
     <section class="card"><h3>Spesa per 7 giorni</h3>
       <ul class="items">${[...tot].map(([k, g]) => row(fmtG(g), k)).join('')}</ul>
       ${[...pcs].map(([k, n]) => `<p class="tot">+ ${n} × ${esc(k)}</p>`).join('')}
@@ -559,7 +697,7 @@ const newEvent = (kind, day, slot, data) => ({ id: uid(), kind, day, slot, data,
 const newItem = () => ({ name: '', mode: 'g', value: '', split: 'half', frozen: false, note: '' });
 
 async function act(el) {
-  const a = el.dataset.act; const s = state.store;
+  const a = el.dataset.act; const s = state.store; const s0 = s;
   try {
     switch (a) {
       case 'go': go(el.dataset.to); break;
@@ -583,6 +721,19 @@ async function act(el) {
         state.busy = false; state.pick = { key: '', names: new Set() };
         toast(r?.queued ? 'Segnato. Senza rete: lo invio appena torna.' : `✔ ${m.meal.name} segnato`);
         render(); break;
+      }
+      case 'stock-open': state.stockForm = { key: el.dataset.key, mode: el.dataset.mode }; render(); $('#st-qty')?.focus(); break;
+      case 'stock-close': state.stockForm = null; render(); break;
+      case 'stock-save': {
+        const s = stockItems().find((x) => x.key === el.dataset.key); if (!s) return;
+        const v = num($('#st-qty').value); const unit = $('#st-unit').value;
+        const pack = num($('#st-pack')?.value) || 0;
+        if (!(v >= 0) || ($('#st-qty').value.trim() === '')) return toast('Scrivi la quantità');
+        if (unit === 'pack' && !pack) return toast('Scrivi quanto pesa un pacco');
+        const qty = unit === 'kg' ? v * 1000 : unit === 'pack' ? v * pack : v;
+        const st = stockState(s); const packName = st?.packName || STOCK_HINTS[s.key]?.packName || 'pacchi';
+        await s0.addEvent(newEvent('stock', dayStr(), null, { key: s.key, name: s.name, mode: el.dataset.mode, qty, ...(pack ? { pack, packName } : {}) }));
+        state.stockForm = null; toast(el.dataset.mode === 'set' ? `✔ ${s.name}: scorta corretta` : `✔ ${s.name}: acquisto segnato`); render(); break;
       }
       case 'extra-done': {
         const x = state.plan.extras.find((e) => e.id === el.dataset.id);

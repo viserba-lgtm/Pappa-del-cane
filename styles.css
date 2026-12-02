@@ -201,3 +201,18 @@ label.inline small { flex-basis: 100%; color: var(--muted); }
 /* note in evidenza: quelle di oggi in Adesso e quella appena salvata */
 .card.notes-today, .card.saved { border-left: 4px solid var(--brand); }
 .card.notes-today .note:last-child, .card.saved .note { border-bottom: 0; }
+
+/* scorte */
+.stock-list { list-style: none; margin: 0; padding: 0; }
+.stock-list li.stock { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.stock-list li.stock:last-child { border-bottom: 0; }
+.stock-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.stock-head .n { text-align: right; }
+.stock-head .n small { display: block; color: var(--muted); }
+.stock-list li.low .stock-head .n, .warn-t { color: var(--warn); font-weight: 600; }
+.stock-btns { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
+.stock-form { margin-top: 8px; }
+.stock-form .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.stock-form .row input { flex: 1; min-width: 0; }
+.stock-form .row .big { flex: 1; margin: 0; }
+.card.stock-alert { border-left: 4px solid var(--warn); }

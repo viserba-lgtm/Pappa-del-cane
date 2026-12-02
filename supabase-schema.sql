@@ -31,7 +31,7 @@ create table if not exists public.plans (
 create table if not exists public.events (
   id uuid primary key,
   family_id uuid not null references public.families on delete cascade,
-  kind text not null check (kind in ('meal', 'note', 'extra', 'thaw')),
+  kind text not null check (kind in ('meal', 'note', 'extra', 'thaw', 'stock')),
   day date not null,
   slot int,
   data jsonb not null default '{}',
@@ -164,3 +164,7 @@ grant execute on function public.claim_admin(uuid, text) to anon, authenticated;
 grant execute on function public.check_admin(uuid, text, text) to anon, authenticated;
 grant execute on function public.add_event(uuid, text, jsonb) to anon, authenticated;
 grant execute on function public.cancel_event(uuid, text, uuid) to anon, authenticated;
+
+-- aggiornamento per database già creati: gli acquisti (scorte) sono eventi di tipo 'stock'
+alter table public.events drop constraint if exists events_kind_check;
+alter table public.events add constraint events_kind_check check (kind in ('meal', 'note', 'extra', 'thaw', 'stock'));

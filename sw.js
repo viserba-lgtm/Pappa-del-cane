@@ -1,5 +1,5 @@
 // Service worker: l'app si apre anche senza rete. I dati (Supabase) passano sempre dalla rete.
-const VERSION = 'pappa-v5';
+const VERSION = 'pappa-v6';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './store.js', './config.js', './example-plan.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
