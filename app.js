@@ -142,13 +142,15 @@ function nextMeal() {
 // Si segna quanto si compra; l'app scala quello che il piano prevede nei pasti segnati
 // e dice quanto resta e fino a quando basta. Niente calcoli nutrizionali: solo il piano.
 // Unità di acquisto suggerite e anticipo dell'avviso (giorni); si possono cambiare quando si segna.
+// ship: arriva con la spedizione (l'avviso dice di ordinarla)
 const STOCK_HINTS = {
   carne: { pack: 450, packName: 'sacchetti', lead: 7 },
-  'trippa verde': { pack: 500, packName: 'pacchi', lead: 14 },
-  frattaglie: { pack: 500, packName: 'pacchi', lead: 14 },
-  pesce: { lead: 3 },
+  'trippa verde': { pack: 500, packName: 'pacchi', lead: 7, ship: true },
+  frattaglie: { pack: 500, packName: 'pacchi', lead: 7, ship: true },
+  pesce: { lead: 7 },
   ricotta: { lead: 2 },
 };
+const fmtEur = (v) => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const PLURAL = { 'ala di pollo': 'ali di pollo', uovo: 'uova', ala: 'ali' };
 const pieces = (s) => PLURAL[keyOf(s.piece)] || (s.piece ? `pezzi (${s.piece})` : 'pezzi');
 const keyOf = (name) => String(name || '').trim().toLowerCase();
@@ -237,7 +239,7 @@ function stockAlertCard() {
   const list = stockItems().map((s) => ({ s, st: stockState(s) })).filter(({ st }) => st && (st.left <= 0 || (st.days != null && st.days <= st.lead)));
   if (!list.length) return '';
   return `<section class="card stock-alert"><h3>🛒 Da comprare</h3><ul class="plain">${list.map(({ s, st }) =>
-    `<li><b>${esc(s.name)}</b>: restano ${esc(fmtStock(s, st))}. <span class="warn-t">${esc(untilText(st))}</span>${st.lead >= 14 ? ' · <b>ordina la spedizione</b>' : ''}</li>`).join('')}</ul>
+    `<li><b>${esc(s.name)}</b>: restano ${esc(fmtStock(s, st))}. <span class="warn-t">${esc(untilText(st))}</span>${STOCK_HINTS[s.key]?.ship ? ' · <b>ordina la spedizione</b>' : ''}</li>`).join('')}</ul>
     ${state.simple ? '' : '<button class="sec small" data-act="go" data-to="settimana">Segna cosa hai comprato</button>'}</section>`;
 }
 
@@ -260,6 +262,59 @@ function stockCard() {
     <ul class="stock-list">${items.map(rowHtml).join('')}</ul></section>`;
 }
 
+// quanto si spende: speso davvero (mese per mese) e costo stimato della dieta con i prezzi dell'ultimo acquisto
+function spendCard() {
+  const paid = liveEvents().filter((e) => e.kind === 'stock' && num(e.data?.price) > 0);
+  const monthKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  const monthName = (k) => { const [y, m] = k.split('-').map(Number); return `${MESI[m - 1]} ${y}`; };
+  const byMonth = new Map();
+  paid.forEach((e) => { const k = monthKey(e.created_at); byMonth.set(k, (byMonth.get(k) || 0) + num(e.data.price)); });
+  const months = [...byMonth].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 6);
+  // giorni del mese (il mese in corso: fino a oggi)
+  const daysOf = (k) => {
+    const [y, m] = k.split('-').map(Number); const now = new Date();
+    if (y === now.getFullYear() && m === now.getMonth() + 1) return now.getDate();
+    return new Date(y, m, 0).getDate();
+  };
+  // media: tutto lo speso diviso i giorni dal primo acquisto con prezzo (almeno 4 settimane, sennò è troppo presto)
+  const first = paid.map((e) => e.day).sort()[0];
+  const span = first ? Math.round((parseDay(dayStr()) - parseDay(first)) / 864e5) + 1 : 0;
+  const total = paid.reduce((a, e) => a + num(e.data.price), 0);
+  const avg = span >= 28 ? { day: total / span, month: (total / span) * 30.44, from: first } : null;
+
+  // stima: prezzo al grammo (o al pezzo) dell'ultimo acquisto con prezzo × quanto serve in una settimana
+  const today = dayStr(); const est = []; const missing = [];
+  for (const s of stockItems()) {
+    const last = paid.filter((e) => e.data.key === s.key && num(e.data.qty) > 0).at(-1);
+    const week = Array.from({ length: 7 }, (_, k) => dayNeed(addDays(today, k), s)).reduce((a, b) => a + b, 0);
+    if (!week) continue;
+    if (!last) { missing.push(s.name); continue; }
+    est.push({ name: s.name, month: (num(last.data.price) / num(last.data.qty)) * week * 30.44 / 7 });
+  }
+  const estTot = est.reduce((a, x) => a + x.month, 0);
+  const others = paid.filter((e) => e.data.key === '_spesa').slice(-30);
+  const recent = paid.slice(-8).reverse();
+  const form = state.stockForm?.mode === 'expense' ? `<div class="stock-form">
+      <label>Cosa hai comprato<input id="ex-name" placeholder="es. frutta e verdura, olio di lino, Omegor"></label>
+      <label class="inline">Quanto hai speso? <input id="ex-price" inputmode="decimal" aria-label="Euro spesi"> €</label>
+      <div class="row"><button class="big ok" data-act="expense-save">Salva</button><button class="sec" data-act="stock-close">Annulla</button></div>
+    </div>` : '<button class="sec small" data-act="expense-open">+ Altra spesa (frutta e verdura, olio, integratori…)</button>';
+
+  return `<section class="card"><h3>💶 Quanto spendi</h3>
+    ${est.length ? `<h3>Costo della dieta</h3><p>Con i prezzi dell'ultimo acquisto il cibo che mangia costa circa <b>${esc(fmtEur(estTot))} al mese</b> (${esc(fmtEur(estTot / 30.44))} al giorno)${others.length ? ', più le altre spese' : ''}.</p>
+      <ul class="plain">${est.sort((a, b) => b.month - a.month).map((x) => `<li>${esc(x.name)}: ${esc(fmtEur(x.month))} al mese</li>`).join('')}</ul>` : ''}
+    ${missing.length ? `<p class="hint">Per la stima manca il prezzo di: ${esc(missing.join(', ').toLowerCase())}. Scrivilo la prossima volta che tocchi "Ho comprato".</p>` : ''}
+    ${months.length ? `<h3>Speso davvero</h3>
+      ${avg ? `<p>In media <b>${esc(fmtEur(avg.month))} al mese</b> (${esc(fmtEur(avg.day))} al giorno), da ${esc(dayLabel(avg.from).toLowerCase())}.</p>` : ''}
+      <ul class="plain">${months.map(([k, v]) => `<li><b>${esc(fmtEur(v))}</b> · ${esc(monthName(k))} <small>(${esc(fmtEur(v / daysOf(k)))} al giorno${k === monthKey(new Date().toISOString()) ? ', finora' : ''})</small></li>`).join('')}</ul>
+      <p class="hint">Il mese in cui arriva la spedizione sembra più caro: per il costo vero al giorno guarda la stima qui sopra.</p>`
+      : '<p class="hint">Quando segni un acquisto, scrivi anche quanto hai speso: qui vedrai il totale di ogni mese e la media.</p>'}
+    ${recent.length ? `<details><summary>Ultimi acquisti</summary><ul class="plain">${recent.map((e) => `<li>${esc(dayLabel(e.day))} · ${esc(e.data.name)}${num(e.data.qty) ? ` (${esc(e.data.qty >= 1000 ? fmtG(e.data.qty) : fmtN(e.data.qty))}${e.data.qty < 1000 && !num(e.data.pack) && stockItems().find((s) => s.key === e.data.key)?.unit === 'g' ? ' g' : ''})` : ''}: <b>${esc(fmtEur(e.data.price))}</b> · ${esc(e.by_name)}
+        <button class="link" data-act="undo" data-id="${esc(e.id)}">annulla</button></li>`).join('')}</ul></details>` : ''}
+    ${form}
+  </section>`;
+}
+
 function stockForm(s, st, mode) {
   const hint = STOCK_HINTS[s.key] || {};
   const pack = st?.pack || hint.pack || ''; const packName = st?.packName || hint.packName || 'pacchi';
@@ -269,6 +324,7 @@ function stockForm(s, st, mode) {
     <div class="row"><input id="st-qty" inputmode="decimal" placeholder="es. ${s.unit === 'pz' ? '20' : pack ? '20' : '2'}" aria-label="Quantità">
       <select id="st-unit" aria-label="Unità">${units.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
     ${s.unit === 'g' ? `<label class="inline">${esc(packName[0].toUpperCase() + packName.slice(1))}: ognuno pesa <input id="st-pack" inputmode="decimal" value="${esc(pack)}" aria-label="Grammi di un pacco"> g</label>` : ''}
+    ${mode === 'add' ? '<label class="inline">Quanto hai speso? <input id="st-price" inputmode="decimal" placeholder="facoltativo" aria-label="Euro spesi"> €</label>' : ''}
     <div class="row"><button class="big ok" data-act="stock-save" data-key="${esc(s.key)}" data-mode="${mode}">Salva</button>
       <button class="sec" data-act="stock-close">Annulla</button></div>
   </div>`;
@@ -478,6 +534,7 @@ function viewSettimana() {
       <tbody>${rows}</tbody></table></div>
       ${dailyHint(p)}</section>
     ${stockCard()}
+    ${spendCard()}
     <section class="card"><h3>Spesa per 7 giorni</h3>
       <ul class="items">${[...tot].map(([k, g]) => row(fmtG(g), k)).join('')}</ul>
       ${[...pcs].map(([k, n]) => `<p class="tot">+ ${n} × ${esc(k)}</p>`).join('')}
@@ -732,8 +789,18 @@ async function act(el) {
         if (unit === 'pack' && !pack) return toast('Scrivi quanto pesa un pacco');
         const qty = unit === 'kg' ? v * 1000 : unit === 'pack' ? v * pack : v;
         const st = stockState(s); const packName = st?.packName || STOCK_HINTS[s.key]?.packName || 'pacchi';
-        await s0.addEvent(newEvent('stock', dayStr(), null, { key: s.key, name: s.name, mode: el.dataset.mode, qty, ...(pack ? { pack, packName } : {}) }));
+        const price = num($('#st-price')?.value) || 0;
+        await s0.addEvent(newEvent('stock', dayStr(), null, { key: s.key, name: s.name, mode: el.dataset.mode, qty, ...(pack ? { pack, packName } : {}), ...(price > 0 ? { price } : {}) }));
         state.stockForm = null; toast(el.dataset.mode === 'set' ? `✔ ${s.name}: scorta corretta` : `✔ ${s.name}: acquisto segnato`); render(); break;
+      }
+      // altre spese che non sono scorte (frutta e verdura, olio, integratori…)
+      case 'expense-open': state.stockForm = { key: '_spesa', mode: 'expense' }; render(); $('#ex-name')?.focus(); break;
+      case 'expense-save': {
+        const name = $('#ex-name').value.trim(); const price = num($('#ex-price').value);
+        if (!name) return toast('Scrivi cosa hai comprato');
+        if (!(price > 0)) return toast('Scrivi quanto hai speso');
+        await s0.addEvent(newEvent('stock', dayStr(), null, { key: '_spesa', name, mode: 'expense', price }));
+        state.stockForm = null; toast(`✔ Spesa segnata: ${fmtEur(price)}`); render(); break;
       }
       case 'extra-done': {
         const x = state.plan.extras.find((e) => e.id === el.dataset.id);

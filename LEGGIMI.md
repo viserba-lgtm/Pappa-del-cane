@@ -32,8 +32,11 @@ Il piano inserito è quello di **Weed a novembre 2026**.
 - **Scorte** (scheda Settimana): si segna quanto si compra (carne in sacchetti da 450 g, trippa e frattaglie in
   pacchi da 500 g dalla spedizione ogni 3 mesi, pesce in kg, ricotta, ali di pollo, uova). L'app scala quello che
   il piano prevede nei pasti segnati, dice fino a quando basta e in Adesso avvisa con "Da comprare"
-  (2 settimane prima per la spedizione, 1 settimana per la carne, pochi giorni per il fresco).
+  (1 settimana prima per carne, pesce e la spedizione di trippa e frattaglie, pochi giorni per il fresco).
   "Correggi" serve quando si contano le scorte vere.
+- **Quanto spendi** (scheda Settimana): con ogni acquisto si può scrivere il prezzo, più le "altre spese"
+  (frutta e verdura, olio, integratori). L'app mostra il costo della dieta al mese e al giorno (prezzo
+  dell'ultimo acquisto × quanto prevede il piano) e lo speso davvero mese per mese, con la media.
 - **Olio e kefir**: a pranzo o a cena, si spuntano quando si segna il pasto. Per l'olio si sceglie anche il tipo
   (cocco, lino, mais, girasole, canapa): l'app propone quello dopo l'ultimo usato.
 
