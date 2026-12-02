@@ -42,10 +42,10 @@ export const EXAMPLE_PLAN = {
   ],
   // week[0 = lunedì] = id della base proteica
   week: ['ric', 'car', 'pes', 'ric', 'car', 'pes', 'tri'],
-  // ogni giorno, oltre alla base
+  // ogni giorno, oltre alla base proteica: l'osso fa parte del pasto, frutta e verdura sono in aggiunta (add: true)
   everyDay: [
     it('Osso polposo', 'pz', '1 ala di pollo', 'any', true, 'al posto del 20%'),
-    it('Frutta o verdura', 'pct', 10, 'half', false, 'cruda e frullata · in aggiunta'),
+    { ...it('Frutta o verdura', 'pct', 10, 'half', false, 'cruda e frullata · in aggiunta'), add: true },
   ],
   extras: [
     { id: 'olio', name: 'Olio', qty: '1 cucchiaio da minestra', days: [0, 1, 2, 3, 4, 5, 6], slot: 'any', variants: ['cocco', 'lino', 'mais', 'girasole', 'canapa'] },

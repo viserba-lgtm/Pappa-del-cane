@@ -40,6 +40,10 @@ function qtyOf(it, plan = state.plan) {
   return { g: null, text: String(value || '?') };
 }
 
+// "in aggiunta" = sopra la dose, non fa parte del pasto base (es. frutta e verdura).
+// Piani vecchi senza la casella: si capisce dalla nota.
+const isAdd = (it) => it.add ?? /in aggiunta/i.test(it.note || '');
+
 // ---------- stato ----------
 const state = {
   store: null, plan: null, events: [], members: [],
@@ -335,7 +339,7 @@ function viewSettimana() {
     <section class="card"><div class="tablewrap"><table class="week">
       <thead><tr><th></th><th>Base proteica</th><th class="c">${p.meals.map((m) => esc(m.name[0])).join(' ')}</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
-      <p class="hint">Ogni giorno in più: ${esc((p.everyDay || []).map((it) => it.name.toLowerCase()).join(', '))}.</p></section>
+      ${dailyHint(p)}</section>
     <section class="card"><h3>Spesa per 7 giorni</h3>
       <ul class="items">${[...tot].map(([k, g]) => row(fmtG(g), k)).join('')}</ul>
       ${[...pcs].map(([k, n]) => `<p class="tot">+ ${n} × ${esc(k)}</p>`).join('')}
@@ -353,10 +357,19 @@ function viewSettimana() {
     </section>`;
 }
 
+// cosa c'è ogni giorno oltre alla base proteica: parte del pasto o in aggiunta
+function dailyHint(p) {
+  const inMeal = (p.everyDay || []).filter((it) => !isAdd(it));
+  const added = [...(p.everyDay || []).filter(isAdd).map((it) => it.name), ...p.extras.map((x) => x.name)];
+  const lc = (a) => esc(a.map((n) => n.toLowerCase()).join(', '));
+  return (inMeal.length ? `<p class="hint">Ogni giorno nel pasto, oltre alla base: <b>${lc(inMeal.map((it) => (it.mode === 'pz' ? `${it.name} (${it.value})` : it.name)))}</b>.</p>` : '')
+    + (added.length ? `<p class="hint">In aggiunta: ${lc(added)}.</p>` : '');
+}
+
 // --- piano (editor) ---
 // Ogni base, ingrediente ed extra è una riga chiusa con il riassunto: si apre solo per modificarla.
 const SPLIT_TXT = (sp, d) => (sp === 'any' ? 'a pranzo o a cena' : sp === 'half' || sp == null ? 'metà e metà' : 'solo a ' + (d.meals[+sp]?.name || '').toLowerCase());
-const itemSummary = (it, d) => `${qtyOf(it, d).text} · ${SPLIT_TXT(it.split, d)}${it.frozen ? ' · 🧊' : ''}`;
+const itemSummary = (it, d) => `${qtyOf(it, d).text} · ${SPLIT_TXT(it.split, d)}${isAdd(it) ? ' · in aggiunta' : ''}${it.frozen ? ' · 🧊' : ''}`;
 const baseSummary = (b, d) => b.items.map((it) => `${it.name} ${qtyOf(it, d).text}`).join(' · ') || 'vuota';
 const extraSummary = (x, d) => `${x.qty || '?'} · ${x.slot === 'any' ? 'pranzo o cena' : d.meals[x.slot]?.name || ''} · ${num(x.perWeek) ? `${num(x.perWeek)} volte a settimana` : (x.days || []).length === 7 ? 'ogni giorno' : (x.days || []).map((i) => GB[i]).join(' ') || 'mai'}`;
 
@@ -379,6 +392,7 @@ function itemFields(path, it, d) {
       <span class="unit" data-calc="${path}">${esc(calc)}</span>
     </div>
     <label>Quando<select data-path="${path}.split" data-split>${SPLITS.map(([k, l]) => `<option value="${k}" ${String(it.split ?? 'half') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <label class="switch"><input type="checkbox" data-path-bool="${path}.add" data-rerender ${isAdd(it) ? 'checked' : ''}> ➕ In aggiunta alla dose (non fa parte del pasto base, come frutta e verdura)</label>
     <label class="switch"><input type="checkbox" data-path-bool="${path}.frozen" data-rerender ${it.frozen ? 'checked' : ''}> 🧊 Sta nel freezer</label>
     ${it.frozen ? `<label class="inline">Congelato a pezzi da <input data-path="${path}.pack" value="${esc(it.pack || '')}" inputmode="decimal" data-num aria-label="Grammi di un pezzo"> g <small>(se vuoto: si scongela giorno per giorno)</small></label>` : ''}
     <label>Nota<input data-path="${path}.note" value="${esc(it.note || '')}" placeholder="facoltativa"></label>
@@ -418,7 +432,8 @@ function viewPiano() {
       <button class="sec" data-act="add-base">+ Nuova base proteica</button>
     </section>
 
-    <section class="card"><h3>Ogni giorno, in più</h3>
+    <section class="card"><h3>Ogni giorno, oltre alla base proteica</h3>
+      <p class="hint">Parte del pasto (es. osso polposo) o in aggiunta alla dose (es. frutta e verdura): si sceglie dentro ogni riga.</p>
       ${(d.everyDay || []).map((it, ii) => fold(`every-${ii}`, it.name, itemSummary(it, d), itemFields(`everyDay.${ii}`, it, d), `everyDay.${ii}`)).join('')}
       <button class="sec small" data-act="add-item" data-list="everyDay">+ Ingrediente</button>
     </section>
