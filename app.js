@@ -251,17 +251,26 @@ function nextOrderDay(today = dayStr()) {
 }
 const needBetween = (s, from, to) => { let g = 0; for (let d = from; d < to; d = addDays(d, 1)) g += dayNeed(d, s); return g; };
 
-function orderBox() {
-  const today = dayStr(); const next = nextOrderDay(today); if (!next) return '';
+// quanti pacchi ordinare perché bastino fino all'ordine dopo (tiene conto di quello che avanzerà)
+function orderPlan(today = dayStr()) {
+  const next = nextOrderDay(today); if (!next) return null;
   const nd = parseDay(next); const after = dayStr(new Date(nd.getFullYear(), nd.getMonth() + 3, 1));
-  const ship = stockItems().filter((s) => STOCK_HINTS[s.key]?.ship);
-  const lines = ship.map((s) => {
+  const items = stockItems().filter((s) => STOCK_HINTS[s.key]?.ship).map((s) => {
     const st = stockState(s); const pack = st?.pack || STOCK_HINTS[s.key].pack || 500;
     const atOrder = (st ? st.left : 0) - needBetween(s, today, next);
     const want = Math.ceil(Math.max(0, needBetween(s, next, after) - Math.max(0, atOrder)) / pack - 1e-6);
+    return { s, st, pack, atOrder, want, packName: st?.packName || STOCK_HINTS[s.key].packName };
+  });
+  return { next, nd, items };
+}
+
+function orderBox() {
+  const today = dayStr(); const op = orderPlan(today); if (!op) return '';
+  const { next, nd } = op;
+  const lines = op.items.map(({ s, st, pack, atOrder, want, packName }) => {
     const short = st && atOrder < 0 && st.until
       ? `<small class="warn-t">finisce ${esc(dayLabel(st.until).toLowerCase())}, prima dell'ordine: aggiungine ${Math.ceil(-atOrder / pack - 1e-6)} o anticipa</small>` : '';
-    return `<li><b>${esc(s.name)}</b>: ordina <b>${want} ${esc(st?.packName || STOCK_HINTS[s.key].packName)}</b> <small>(+1 di scorta se vuoi)</small>${short}</li>`;
+    return `<li><b>${esc(s.name)}</b>: ordina <b>${want} ${esc(packName)}</b> <small>(+1 di scorta se vuoi)</small>${short}</li>`;
   });
   const ready = stockState(stockItems().find((s) => s.emergency));
   const days = Math.round((nd - parseDay(today)) / 864e5);
@@ -275,7 +284,10 @@ function orderReminder() {
   const today = dayStr(); const next = nextOrderDay(today); if (!next) return '';
   const days = Math.round((parseDay(next) - parseDay(today)) / 864e5);
   if (days > 10) return '';
-  return `<li><b>Ordine di ${esc(ORDER_NAMES[parseDay(next).getMonth()])}</b> (trippa, frattaglie, menu pronti): ${days <= 0 ? 'è il momento' : `tra ${days} giorni`}. Quanti pacchi: in Settimana → Scorte.</li>`;
+  const op = orderPlan(today);
+  const what = op.items.map((x) => `${x.want} ${x.packName} di ${x.s.name.toLowerCase()}`).join(', ');
+  return `<li><b>Ordine di ${esc(ORDER_NAMES[parseDay(next).getMonth()])}</b>: ${days <= 0 ? 'è il momento' : `tra ${days} giorni`}.
+    Per 3 mesi ordina <b>${esc(what)}</b> (+1 di scorta se vuoi), e i menu pronti per le emergenze.</li>`;
 }
 
 // sta finendo? (emergenza: meno di 2 pacchetti)
