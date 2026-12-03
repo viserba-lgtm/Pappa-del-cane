@@ -34,6 +34,9 @@ Il piano inserito è quello di **Weed a novembre 2026**.
   il piano prevede nei pasti segnati, dice fino a quando basta e in Adesso avvisa con "Da comprare"
   (1 settimana prima per carne, pesce e la spedizione di trippa e frattaglie, pochi giorni per il fresco).
   "Correggi" serve quando si contano le scorte vere.
+- **Menu BARF pronto** (emergenza: gite, assenze, quando danno da mangiare altri): è una scorta a parte che non si
+  scala ogni giorno. Quando si segna il pasto si tocca "Ha mangiato un menu pronto" e si sceglie quanto: quel pasto
+  scala solo i pacchetti pronti, non carne e frattaglie. Avviso quando restano meno di 2 pacchetti.
 - **Quanto spendi** (scheda Settimana): con ogni acquisto si può scrivere il prezzo, più le "altre spese"
   (frutta e verdura, olio, integratori). L'app mostra il costo della dieta al mese e al giorno (prezzo
   dell'ultimo acquisto × quanto prevede il piano) e lo speso davvero mese per mese, con la media.

@@ -216,3 +216,9 @@ label.inline small { flex-basis: 100%; color: var(--muted); }
 .stock-form .row input { flex: 1; min-width: 0; }
 .stock-form .row .big { flex: 1; margin: 0; }
 .card.stock-alert { border-left: 4px solid var(--warn); }
+
+/* menu pronto (emergenza) */
+.ready-btn { width: 100%; margin: 8px 0; }
+.ready-box { background: var(--warn-bg); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.ready-box h3 { margin: 0 0 6px; }
+.ready-box .chip small { display: block; font-size: .75em; opacity: .8; }

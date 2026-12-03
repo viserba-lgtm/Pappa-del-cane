@@ -149,7 +149,9 @@ const STOCK_HINTS = {
   frattaglie: { pack: 500, packName: 'pacchi', lead: 7, ship: true },
   pesce: { lead: 7 },
   ricotta: { lead: 2 },
+  'menu pronto': { pack: 500, packName: 'pacchetti' },
 };
+const READY_KEY = 'menu pronto';
 const fmtEur = (v) => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const PLURAL = { 'ala di pollo': 'ali di pollo', uovo: 'uova', ala: 'ali' };
 const pieces = (s) => PLURAL[keyOf(s.piece)] || (s.piece ? `pezzi (${s.piece})` : 'pezzi');
@@ -167,11 +169,14 @@ function stockItems(plan = state.plan) {
   for (const x of plan.extras.filter((e) => num(e.perWeek) > 0)) {
     const key = keyOf(x.name); if (!seen.has(key)) seen.set(key, { key, name: x.name, unit: 'pz', extraId: x.id, piece: x.name.toLowerCase() });
   }
+  // scorta di emergenza: menu BARF già pronti (gite, assenze, quando danno da mangiare altri). Si scala solo quando si usa.
+  seen.set(READY_KEY, { key: READY_KEY, name: 'Menu BARF pronto', unit: 'g', emergency: true });
   return [...seen.values()];
 }
 
 // quanto serve in un giorno secondo il piano
 function dayNeed(day, s) {
+  if (s.emergency) return 0;
   if (s.extraId) { const x = state.plan.extras.find((e) => e.id === s.extraId); return x ? num(x.perWeek) / 7 : 0; }
   return dayPlan(day).items.filter((it) => keyOf(it.name) === s.key).reduce((a, it) => a + amountOf(it), 0);
 }
@@ -180,6 +185,9 @@ function dayNeed(day, s) {
 function usedBy(e, s) {
   if (s.extraId) return e.kind === 'extra' && e.data?.extraId === s.extraId ? 1 : 0;
   if (e.kind !== 'meal') return 0;
+  // pasto con il menu pronto: scala solo il menu pronto, non gli ingredienti del piano
+  if (num(e.data?.ready) > 0) return s.key === READY_KEY ? num(e.data.ready) : 0;
+  if (s.emergency) return 0;
   const n = state.plan.meals.length; let used = 0;
   for (const it of dayPlan(e.day).items) {
     if (keyOf(it.name) !== s.key) continue;
@@ -226,7 +234,10 @@ function fmtStock(s, st) {
   return fmtG(Math.round(v));
 }
 // "finisce domani", "basta fino a venerdì 18 dicembre"
-function untilText(st) {
+// sta finendo? (emergenza: meno di 2 pacchetti)
+const isLow = (s, st) => !!st && (st.left <= 0 || (s.emergency ? st.left < 2 * (st.pack || 500) : st.days != null && st.days <= st.lead));
+function untilText(st, s) {
+  if (s?.emergency) return st.left <= 0 ? 'finita' : 'per le emergenze';
   if (st.left <= 0 || st.days === 0) return 'finita: per oggi non basta';
   if (st.until == null) return '';
   // entro una settimana: per quale giorno non basta (più chiaro di "fino a"); più avanti: fino a quando basta
@@ -236,10 +247,10 @@ function untilText(st) {
 
 // avviso in Adesso: cosa sta per finire
 function stockAlertCard() {
-  const list = stockItems().map((s) => ({ s, st: stockState(s) })).filter(({ st }) => st && (st.left <= 0 || (st.days != null && st.days <= st.lead)));
+  const list = stockItems().map((s) => ({ s, st: stockState(s) })).filter(({ s, st }) => isLow(s, st));
   if (!list.length) return '';
   return `<section class="card stock-alert"><h3>🛒 Da comprare</h3><ul class="plain">${list.map(({ s, st }) =>
-    `<li><b>${esc(s.name)}</b>: restano ${esc(fmtStock(s, st))}. <span class="warn-t">${esc(untilText(st))}</span>${STOCK_HINTS[s.key]?.ship ? ' · <b>ordina la spedizione</b>' : ''}</li>`).join('')}</ul>
+    `<li><b>${esc(s.name)}</b>: restano ${esc(fmtStock(s, st))}. <span class="warn-t">${esc(untilText(st, s))}</span>${STOCK_HINTS[s.key]?.ship ? ' · <b>ordina la spedizione</b>' : ''}</li>`).join('')}</ul>
     ${state.simple ? '' : '<button class="sec small" data-act="go" data-to="settimana">Segna cosa hai comprato</button>'}</section>`;
 }
 
@@ -249,9 +260,9 @@ function stockCard() {
   const rowHtml = (s) => {
     const st = stockState(s);
     const form = f?.key === s.key ? stockForm(s, st, f.mode) : '';
-    const status = st ? `<span class="n">${esc(fmtStock(s, st))}<small>${esc(untilText(st))}${st.days != null && st.days <= st.lead && st.left > 0 ? ' · da ricomprare' : ''}</small></span>`
+    const status = st ? `<span class="n">${esc(fmtStock(s, st))}<small>${esc(untilText(st, s))}${isLow(s, st) && st.left > 0 ? ' · da ricomprare' : ''}</small></span>`
       : '<span class="n"><small>non ancora segnata</small></span>';
-    return `<li class="stock ${st && (st.left <= 0 || (st.days != null && st.days <= st.lead)) ? 'low' : ''}">
+    return `<li class="stock ${isLow(s, st) ? 'low' : ''}">
       <div class="stock-head"><b>${esc(s.name)}</b>${status}</div>
       ${form || `<div class="stock-btns"><button class="sec small" data-act="stock-open" data-key="${esc(s.key)}" data-mode="add">+ Ho comprato</button>
         ${st ? `<button class="link" data-act="stock-open" data-key="${esc(s.key)}" data-mode="set">correggi</button>` : ''}</div>`}
@@ -344,6 +355,16 @@ function variantChips(f) {
     <div class="chips">${f.variants.map((v) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="variant" data-name="${esc(name)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`;
 }
 
+// menu BARF pronto al posto del pasto: si sceglie quanto se ne dà (pacchetti da 500 g)
+function readyBox(ready) {
+  if (!ready) return `<button class="sec small ready-btn" data-act="ready" data-g="${Math.round(dailyTotal() / state.plan.meals.length)}">🥫 Ha mangiato un menu pronto (emergenza)</button>`;
+  const opts = [[250, '½ pacchetto'], [Math.round(dailyTotal() / state.plan.meals.length), 'dose di un pasto'], [500, '1 pacchetto'], [750, '1 pacchetto e ½']];
+  const seen = new Set();
+  return `<div class="ready-box"><h3>🥫 Menu BARF pronto: quanto?</h3>
+    <div class="chips">${opts.filter(([g]) => !seen.has(g) && seen.add(g)).map(([g, l]) => `<button class="chip ${g === ready ? 'on' : ''}" data-act="ready" data-g="${g}">${esc(fmtG(g))} <small>${esc(l)}</small></button>`).join('')}</div>
+    <button class="link" data-act="ready" data-g="0">no, gli do il pasto normale</button></div>`;
+}
+
 function mealCard(m) {
   const today = dayStr(); const isToday = m.day === today;
   const key = `${m.day}:${m.i}`;
@@ -361,9 +382,12 @@ function mealCard(m) {
       <span>${f.extra ? `<b>${esc(f.it.name)}</b> · ${esc(f.text)}` : `<b>${esc(f.text)}</b> ${esc(f.it.name)}`}<small>${state.pick.names.has(f.it.name) ? 'lo metto in questo pasto' : 'tocca se lo metti in questo pasto'}</small></span>
     </button>${f.variants?.length && state.pick.names.has(f.it.name) ? variantChips(f) : ''}`;
   const done = m.flex.filter((f) => f.givenBy);
+  // menu pronto (emergenza): al posto degli ingredienti; restano da scegliere solo olio, kefir…
+  const ready = num(state.pick.ready);
+  const todoShown = ready ? todo.filter((f) => f.extra) : todo;
   const flexBox = m.flex.length ? `<div class="flex">
-      ${todo.length ? `<h3>${m.last ? 'Da dare ancora oggi' : 'A pranzo o a cena: tocca cosa metti adesso'}</h3>${todo.map(pickBtn).join('')}` : ''}
-      ${m.last && todo.some((f) => !state.pick.names.has(f.it.name)) ? '<p class="warn">È l\'ultimo pasto: oggi non l\'ha ancora avuto.</p>' : ''}
+      ${todoShown.length ? `<h3>${ready ? 'Aggiungi anche?' : m.last ? 'Da dare ancora oggi' : 'A pranzo o a cena: tocca cosa metti adesso'}</h3>${todoShown.map(pickBtn).join('')}` : ''}
+      ${!ready && m.last && todo.some((f) => !state.pick.names.has(f.it.name)) ? '<p class="warn">È l\'ultimo pasto: oggi non l\'ha ancora avuto.</p>' : ''}
       ${done.length ? `<div class="given-list"><h3>Già dato oggi</h3>${done.map((f) => `<p class="given">✔ ${esc(f.it.name)}${f.givenBy.data?.flexVar?.[f.it.name] ? ` (${esc(f.givenBy.data.flexVar[f.it.name])})` : ''} · ${esc(f.text)} <small>a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')}, da ${esc(f.givenBy.by_name)}</small></p>`).join('')}</div>` : ''}
     </div>` : '';
 
@@ -371,9 +395,10 @@ function mealCard(m) {
     <p class="when">${isToday ? 'Prossimo pasto' : 'Prossimo pasto: domani'}</p>
     <h2>${esc(m.meal.name)} <span class="time">ore ${esc(m.meal.time)}</span></h2>
     <p class="recipe">${esc(m.base?.name || 'Nessuna base proteica nel piano')}</p>
-    <ul class="items">${m.fixed.map((f) => row(f.text, f.it.name, f.it.note, f.g == null)).join('')}</ul>
+    ${ready ? '' : `<ul class="items">${m.fixed.map((f) => row(f.text, f.it.name, f.it.note, f.g == null)).join('')}</ul>`}
+    ${isToday ? readyBox(ready) : ''}
     ${flexBox}
-    <p class="tot">In ciotola: <b>${esc(fmtG(totG))}</b>${pcs.length ? ` + ${esc(pcs.join(' + '))}` : ''}</p>
+    <p class="tot">In ciotola: <b>${esc(fmtG(ready || totG))}</b>${ready ? ' di menu pronto' : pcs.length ? ` + ${esc(pcs.join(' + '))}` : ''}</p>
     ${m.extras.length ? `<div class="extras"><h3>Aggiungi anche</h3><ul>${m.extras.map((x) => `<li><b>${esc(x.qty)}</b> · ${esc(x.name)}</li>`).join('')}</ul></div>` : ''}
     ${isToday
       ? `<button class="big ok" data-act="done" data-day="${m.day}" data-slot="${m.i}" ${state.busy ? 'disabled' : ''}>✔ Fatto, l'ho dato io<br><small>${esc(state.me.name)}</small></button>`
@@ -396,6 +421,7 @@ function viewAdesso() {
         const dbl = m.done.length > 1 ? `<span class="dbl">⚠ segnato ${m.done.length} volte: controllate che non abbia mangiato due volte</span>` : '';
         const flex = m.done.flatMap((e) => (e.data?.flex || []).map((n) => (e.data?.flexVar?.[n] ? `${n} (${e.data.flexVar[n]})` : n)));
         return `<li class="done"><span class="dot">✔</span><div><b>${esc(m.meal.name)}</b>: dato da <b>${m.done.map((d) => `${esc(d.by_name)} alle ${hhmm(d.created_at)}`).join(', ')}</b>
+          ${m.done.some((e) => num(e.data?.ready)) ? `<small class="who">🥫 menu pronto, ${esc(fmtG(num(m.done.find((e) => num(e.data?.ready)).data.ready)))}</small>` : ''}
           ${flex.length ? `<small class="who">con ${esc(flex.join(' e ').toLowerCase())}</small>` : ''}${dbl}
           <button class="link" data-act="undo" data-id="${m.done.at(-1).id}">annulla</button></div></li>`;
       }
@@ -759,6 +785,7 @@ async function act(el) {
     switch (a) {
       case 'go': go(el.dataset.to); break;
       case 'variant': state.pick.vars = { ...state.pick.vars, [el.dataset.name]: el.dataset.v }; render(); break;
+      case 'ready': state.pick.ready = num(el.dataset.g); render(); break;
       case 'pick': {
         const n = el.dataset.name;
         if (state.pick.names.has(n)) state.pick.names.delete(n); else state.pick.names.add(n);
@@ -769,12 +796,13 @@ async function act(el) {
         const day = el.dataset.day; const slot = +el.dataset.slot;
         const m = mealPlan(day, slot);
         if (m.done.length && !await ask(`${m.meal.name}: già dato da ${m.done[0].by_name}. Segnarlo di nuovo?`)) return;
-        const flex = m.flex.filter((f) => !f.givenBy && state.pick.names.has(f.it.name)).map((f) => f.it.name);
+        const ready = num(state.pick.ready);
+        const flex = m.flex.filter((f) => !f.givenBy && state.pick.names.has(f.it.name) && (!ready || f.extra)).map((f) => f.it.name);
         const flexVar = {};
         m.flex.filter((f) => f.variants?.length && flex.includes(f.it.name)).forEach((f) => { if (state.pick.vars?.[f.it.name]) flexVar[f.it.name] = state.pick.vars[f.it.name]; });
         state.busy = true;
         if (navigator.vibrate) navigator.vibrate(40);
-        const r = await s.addEvent(newEvent('meal', day, slot, { base: m.base?.name || '', flex, flexVar }));
+        const r = await s.addEvent(newEvent('meal', day, slot, { base: ready ? 'Menu BARF pronto' : m.base?.name || '', flex, flexVar, ...(ready ? { ready } : {}) }));
         state.busy = false; state.pick = { key: '', names: new Set() };
         toast(r?.queued ? 'Segnato. Senza rete: lo invio appena torna.' : `✔ ${m.meal.name} segnato`);
         render(); break;
