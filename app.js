@@ -234,6 +234,50 @@ function fmtStock(s, st) {
   return fmtG(Math.round(v));
 }
 // "finisce domani", "basta fino a venerdì 18 dicembre"
+// ordine trimestrale (trippa, frattaglie, menu pronti): a inizio marzo, giugno, settembre e dicembre
+// (niente ordini a Natale e nel caldo dell'estate). Ogni ordine deve bastare fino al successivo.
+const ORDER_MONTHS = [2, 5, 8, 11];
+const ORDER_NAMES = { 2: 'marzo', 5: 'giugno', 8: 'settembre', 11: 'dicembre' };
+function nextOrderDay(today = dayStr()) {
+  const d = parseDay(today);
+  // nel mese dell'ordine, finché non è segnato un acquisto della spedizione, l'ordine è "adesso"
+  if (ORDER_MONTHS.includes(d.getMonth())) {
+    const ym = today.slice(0, 7);
+    const ordered = liveEvents().some((e) => e.kind === 'stock' && e.data?.mode === 'add' && e.day.slice(0, 7) === ym && STOCK_HINTS[e.data.key]?.ship);
+    if (!ordered) return today;
+  }
+  for (let k = 1; k <= 13; k++) { const x = new Date(d.getFullYear(), d.getMonth() + k, 1); if (ORDER_MONTHS.includes(x.getMonth())) return dayStr(x); }
+  return null;
+}
+const needBetween = (s, from, to) => { let g = 0; for (let d = from; d < to; d = addDays(d, 1)) g += dayNeed(d, s); return g; };
+
+function orderBox() {
+  const today = dayStr(); const next = nextOrderDay(today); if (!next) return '';
+  const nd = parseDay(next); const after = dayStr(new Date(nd.getFullYear(), nd.getMonth() + 3, 1));
+  const ship = stockItems().filter((s) => STOCK_HINTS[s.key]?.ship);
+  const lines = ship.map((s) => {
+    const st = stockState(s); const pack = st?.pack || STOCK_HINTS[s.key].pack || 500;
+    const atOrder = (st ? st.left : 0) - needBetween(s, today, next);
+    const want = Math.ceil(Math.max(0, needBetween(s, next, after) - Math.max(0, atOrder)) / pack - 1e-6);
+    const short = st && atOrder < 0 && st.until
+      ? `<small class="warn-t">finisce ${esc(dayLabel(st.until).toLowerCase())}, prima dell'ordine: aggiungine ${Math.ceil(-atOrder / pack - 1e-6)} o anticipa</small>` : '';
+    return `<li><b>${esc(s.name)}</b>: ordina <b>${want} ${esc(st?.packName || STOCK_HINTS[s.key].packName)}</b> <small>(+1 di scorta se vuoi)</small>${short}</li>`;
+  });
+  const ready = stockState(stockItems().find((s) => s.emergency));
+  const days = Math.round((nd - parseDay(today)) / 864e5);
+  return `<div class="order-box"><h3>📦 Prossimo ordine: ${days <= 0 ? 'adesso' : `inizio ${ORDER_NAMES[nd.getMonth()]}`}</h3>
+    <p class="hint">Deve bastare per ${esc(MESI[nd.getMonth()])}, ${esc(MESI[(nd.getMonth() + 1) % 12])} e ${esc(MESI[(nd.getMonth() + 2) % 12])}.</p>
+    <ul class="plain">${lines.join('')}${ready ? `<li><b>Menu BARF pronto</b>: ne hai ${esc(fmtStock({ unit: 'g' }, ready))}, per le emergenze</li>` : ''}</ul></div>`;
+}
+
+// nel mese dell'ordine (o 10 giorni prima): promemoria in Adesso
+function orderReminder() {
+  const today = dayStr(); const next = nextOrderDay(today); if (!next) return '';
+  const days = Math.round((parseDay(next) - parseDay(today)) / 864e5);
+  if (days > 10) return '';
+  return `<li><b>Ordine di ${esc(ORDER_NAMES[parseDay(next).getMonth()])}</b> (trippa, frattaglie, menu pronti): ${days <= 0 ? 'è il momento' : `tra ${days} giorni`}. Quanti pacchi: in Settimana → Scorte.</li>`;
+}
+
 // sta finendo? (emergenza: meno di 2 pacchetti)
 const isLow = (s, st) => !!st && (st.left <= 0 || (s.emergency ? st.left < 2 * (st.pack || 500) : st.days != null && st.days <= st.lead));
 function untilText(st, s) {
@@ -248,9 +292,10 @@ function untilText(st, s) {
 // avviso in Adesso: cosa sta per finire
 function stockAlertCard() {
   const list = stockItems().map((s) => ({ s, st: stockState(s) })).filter(({ s, st }) => isLow(s, st));
-  if (!list.length) return '';
-  return `<section class="card stock-alert"><h3>🛒 Da comprare</h3><ul class="plain">${list.map(({ s, st }) =>
-    `<li><b>${esc(s.name)}</b>: restano ${esc(fmtStock(s, st))}. <span class="warn-t">${esc(untilText(st, s))}</span>${STOCK_HINTS[s.key]?.ship ? ' · <b>ordina la spedizione</b>' : ''}</li>`).join('')}</ul>
+  const order = orderReminder();
+  if (!list.length && !order) return '';
+  return `<section class="card stock-alert"><h3>🛒 Da comprare</h3><ul class="plain">${order}${list.map(({ s, st }) =>
+    `<li><b>${esc(s.name)}</b>: restano ${esc(fmtStock(s, st))}. <span class="warn-t">${esc(untilText(st, s))}</span>${STOCK_HINTS[s.key]?.ship && !order ? ' · <b>non arriva all\'ordine: aggiungi qualche pacco</b>' : ''}</li>`).join('')}</ul>
     ${state.simple ? '' : '<button class="sec small" data-act="go" data-to="settimana">Segna cosa hai comprato</button>'}</section>`;
 }
 
@@ -270,7 +315,8 @@ function stockCard() {
   };
   return `<section class="card"><h3>📦 Scorte</h3>
     <p class="hint">Segna quanto compri: l'app scala ogni pasto segnato e ti avvisa prima che finisca.</p>
-    <ul class="stock-list">${items.map(rowHtml).join('')}</ul></section>`;
+    <ul class="stock-list">${items.map(rowHtml).join('')}</ul>
+    ${orderBox()}</section>`;
 }
 
 // quanto si spende: speso davvero (mese per mese) e costo stimato della dieta con i prezzi dell'ultimo acquisto

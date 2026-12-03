@@ -222,3 +222,7 @@ label.inline small { flex-basis: 100%; color: var(--muted); }
 .ready-box { background: var(--warn-bg); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
 .ready-box h3 { margin: 0 0 6px; }
 .ready-box .chip small { display: block; font-size: .75em; opacity: .8; }
+
+/* prossimo ordine trimestrale */
+.order-box { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; }
+.order-box li small.warn-t { display: block; }

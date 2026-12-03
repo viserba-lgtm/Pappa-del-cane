@@ -34,6 +34,9 @@ Il piano inserito è quello di **Weed a novembre 2026**.
   il piano prevede nei pasti segnati, dice fino a quando basta e in Adesso avvisa con "Da comprare"
   (1 settimana prima per carne, pesce e la spedizione di trippa e frattaglie, pochi giorni per il fresco).
   "Correggi" serve quando si contano le scorte vere.
+- **Ordine trimestrale** (trippa, frattaglie, menu pronti): a inizio dicembre, marzo, giugno e settembre (niente
+  ordini a Natale e nel caldo dell'estate). In Scorte il riquadro "Prossimo ordine" dice quanti pacchi ordinare
+  perché bastino fino all'ordine dopo, e avvisa se qualcosa finisce prima. In Adesso il promemoria arriva 10 giorni prima.
 - **Menu BARF pronto** (emergenza: gite, assenze, quando danno da mangiare altri): è una scorta a parte che non si
   scala ogni giorno. Quando si segna il pasto si tocca "Ha mangiato un menu pronto" e si sceglie quanto: quel pasto
   scala solo i pacchetti pronti, non carne e frattaglie. Avviso quando restano meno di 2 pacchetti.
