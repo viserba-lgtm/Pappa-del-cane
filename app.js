@@ -148,7 +148,8 @@ const STOCK_HINTS = {
   'trippa verde': { pack: 500, packName: 'pacchi', lead: 7, ship: true },
   frattaglie: { pack: 500, packName: 'pacchi', lead: 7, ship: true },
   pesce: { lead: 7 },
-  ricotta: { lead: 2 },
+  // scatole da 300 g: a Weed ne vanno 225 g, il resto lo mangia il padrone. Ogni pasto usa una scatola intera.
+  ricotta: { pack: 300, packName: 'scatole', lead: 2, whole: true },
   'menu pronto': { pack: 500, packName: 'pacchetti' },
 };
 const READY_KEY = 'menu pronto';
@@ -157,6 +158,12 @@ const PLURAL = { 'ala di pollo': 'ali di pollo', uovo: 'uova', ala: 'ali' };
 const pieces = (s) => PLURAL[keyOf(s.piece)] || (s.piece ? `pezzi (${s.piece})` : 'pezzi');
 const keyOf = (name) => String(name || '').trim().toLowerCase();
 const amountOf = (it) => (it.mode === 'pz' ? (parseInt(String(it.value), 10) || 1) : (qtyOf(it).g || 0));
+// scorte "a confezione intera" (ricotta): ogni volta che si usa, si apre una confezione e si conta tutta
+function packOf(s) {
+  const last = liveEvents().filter((e) => e.kind === 'stock' && e.data?.key === s.key && num(e.data.pack)).at(-1);
+  return last ? num(last.data.pack) : STOCK_HINTS[s.key]?.pack || 0;
+}
+const useAmt = (s, g) => { const p = STOCK_HINTS[s.key]?.whole && packOf(s); return p && g > 0 ? Math.ceil(g / p - 1e-6) * p : g; };
 
 // cosa si tiene in scorta: gli ingredienti del piano (non quelli "in aggiunta") e gli extra a settimana (uovo)
 function stockItems(plan = state.plan) {
@@ -178,7 +185,9 @@ function stockItems(plan = state.plan) {
 function dayNeed(day, s) {
   if (s.emergency) return 0;
   if (s.extraId) { const x = state.plan.extras.find((e) => e.id === s.extraId); return x ? num(x.perWeek) / 7 : 0; }
-  return dayPlan(day).items.filter((it) => keyOf(it.name) === s.key).reduce((a, it) => a + amountOf(it), 0);
+  const n = state.plan.meals.length;
+  return dayPlan(day).items.filter((it) => keyOf(it.name) === s.key)
+    .reduce((a, it) => a + ((it.split ?? 'half') === 'half' ? n * useAmt(s, amountOf(it) / n) : useAmt(s, amountOf(it))), 0);
 }
 
 // quanto ha usato un pasto (o un extra) segnato
@@ -192,9 +201,9 @@ function usedBy(e, s) {
   for (const it of dayPlan(e.day).items) {
     if (keyOf(it.name) !== s.key) continue;
     const sp = it.split ?? 'half'; const q = amountOf(it);
-    if (sp === 'half') used += q / n;
-    else if (sp === 'any') { if ((e.data?.flex || []).includes(it.name)) used += q; }
-    else if (+sp === e.slot) used += q;
+    if (sp === 'half') used += useAmt(s, q / n);
+    else if (sp === 'any') { if ((e.data?.flex || []).includes(it.name)) used += useAmt(s, q); }
+    else if (+sp === e.slot) used += useAmt(s, q);
   }
   return used;
 }
