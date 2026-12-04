@@ -601,7 +601,14 @@ function viewSettimana() {
   const rows = GIORNI.map((g, wd) => {
     const day = addDays(mon, wd);
     const { base } = dayPlan(day);
-    const done = p.meals.map((_, i) => mealEvents(day).some((e) => e.slot === i) ? '✔' : '·').join(' ');
+    // pasti dimenticati: il puntino di un giorno passato (o di oggi) si tocca per segnarlo; il ✔ per annullarlo
+    const done = p.meals.map((m, i) => {
+      const ev = mealEvents(day).filter((e) => e.slot === i).at(-1);
+      const lbl = `${m.name} di ${dayLabel(day).toLowerCase()}`;
+      if (ev) return `<button class="cell-btn on" data-act="undo" data-id="${esc(ev.id)}" aria-label="${esc(lbl)}: dato da ${esc(ev.by_name)}">✔</button>`;
+      if (day <= today) return `<button class="cell-btn" data-act="done-past" data-day="${day}" data-slot="${i}" aria-label="Segna ${esc(lbl)}">·</button>`;
+      return '<span class="cell-btn">·</span>';
+    }).join('');
     return `<tr class="${day === today ? 'today' : ''}"><th>${GB[wd]}<small>${parseDay(day).getDate()}</small></th>
       <td>${esc(base?.name || '—')}</td><td class="c">${done}</td></tr>`;
   }).join('');
@@ -625,6 +632,7 @@ function viewSettimana() {
     <section class="card"><div class="tablewrap"><table class="week">
       <thead><tr><th></th><th>Base proteica</th><th class="c">${p.meals.map((m) => esc(m.name[0])).join(' ')}</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
+      <p class="hint">Pasto dimenticato? Tocca il <b>·</b> del giorno per segnarlo; tocca il <b>✔</b> per annullarlo.</p>
       ${dailyHint(p)}</section>
     ${stockCard()}
     ${spendCard()}
@@ -857,6 +865,19 @@ async function act(el) {
         const n = el.dataset.name;
         if (state.pick.names.has(n)) state.pick.names.delete(n); else state.pick.names.add(n);
         render(); break;
+      }
+      // pasto dimenticato (dalla tabella della settimana): l'ultimo pasto del giorno prende quello che mancava
+      case 'done-past': {
+        const day = el.dataset.day; const slot = +el.dataset.slot;
+        const m = mealPlan(day, slot);
+        const flexF = m.last ? m.flex.filter((f) => !f.givenBy) : [];
+        const flexVar = {};
+        flexF.filter((f) => f.variants?.length).forEach((f) => { flexVar[f.it.name] = nextVariant(f.it.name, f.variants); });
+        const what = flexF.map((f) => f.it.name.toLowerCase()).join(', ');
+        const art = /a$/i.test(m.meal.name.trim()) ? 'la' : 'il';
+        if (!await ask(`Segnare che hai dato ${art} ${m.meal.name.toLowerCase()} di ${dayLabel(day).toLowerCase()} (${m.base?.name || ''})${what ? `, con ${what}` : ''}?`, 'Sì, segna', 'No')) return;
+        await s.addEvent(newEvent('meal', day, slot, { base: m.base?.name || '', flex: flexF.map((f) => f.it.name), flexVar, late: true }));
+        toast(`✔ Segnato: ${m.meal.name.toLowerCase()} di ${dayLabel(day).toLowerCase()}`); render(); break;
       }
       case 'done': {
         if (state.busy) return;

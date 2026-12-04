@@ -226,3 +226,9 @@ label.inline small { flex-basis: 100%; color: var(--muted); }
 /* prossimo ordine trimestrale */
 .order-box { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; }
 .order-box li small.warn-t { display: block; }
+
+/* tabella settimana: pasti toccabili */
+.week td.c { letter-spacing: 0; }
+.cell-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; margin: 0 2px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 1.2em; }
+button.cell-btn { background: var(--line); cursor: pointer; }
+button.cell-btn.on { background: transparent; color: var(--ok); font-weight: 700; }
