@@ -107,7 +107,9 @@ function mealPlan(day, i) {
   const fixed = []; const flex = [];
   for (const it of items) {
     const q = qtyOf(it); const sp = it.split ?? 'half';
-    if (sp === 'half') fixed.push({ it, g: q.g != null ? q.g / n : null, text: q.g != null ? fmtG(q.g / n) : q.text });
+    // proteina della base divisa tra i pasti (es. carne 225 g a pranzo e 225 g a cena): si spunta in ogni pasto
+    const opt = q.g != null && !!base?.items.includes(it);
+    if (sp === 'half') fixed.push({ it, g: q.g != null ? q.g / n : null, text: q.g != null ? fmtG(q.g / n) : q.text, opt });
     else if (sp === 'any') flex.push({ it, ...q, givenBy: given.get(it.name) });
     else if (+sp === i) fixed.push({ it, ...q });
   }
@@ -201,7 +203,7 @@ function usedBy(e, s) {
   for (const it of dayPlan(e.day).items) {
     if (keyOf(it.name) !== s.key) continue;
     const sp = it.split ?? 'half'; const q = amountOf(it);
-    if (sp === 'half') used += useAmt(s, q / n);
+    if (sp === 'half') { if (!(e.data?.skip || []).includes(it.name)) used += useAmt(s, q / n); }
     else if (sp === 'any') { if ((e.data?.flex || []).includes(it.name)) used += useAmt(s, q); }
     else if (+sp === e.slot) used += useAmt(s, q);
   }
@@ -437,10 +439,11 @@ function mealCard(m) {
   const key = `${m.day}:${m.i}`;
   const todo = m.flex.filter((f) => !f.givenBy);
   if (state.pick.key !== key) {
-    state.pick = { key, names: new Set(m.last ? todo.map((f) => f.it.name) : []), vars: {} };
+    state.pick = { key, names: new Set(m.last ? todo.map((f) => f.it.name) : []), vars: {}, opt: new Set() };
     todo.filter((f) => f.variants?.length).forEach((f) => { state.pick.vars[f.it.name] = nextVariant(f.it.name, f.variants); });
   }
-  const inBowl = [...m.fixed, ...todo.filter((f) => !f.extra && state.pick.names.has(f.it.name))];
+  const optOn = (f) => state.pick.opt?.has(f.it.name);
+  const inBowl = [...m.fixed.filter((f) => !f.opt || optOn(f)), ...todo.filter((f) => !f.extra && state.pick.names.has(f.it.name))];
   const totG = inBowl.reduce((a, f) => a + (f.g || 0), 0);
   const pcs = inBowl.filter((f) => f.g == null).map((f) => f.text);
 
@@ -448,6 +451,10 @@ function mealCard(m) {
       <span class="box">${state.pick.names.has(f.it.name) ? '✔' : ''}</span>
       <span>${f.extra ? `<b>${esc(f.it.name)}</b> · ${esc(f.text)}` : `<b>${esc(f.text)}</b> ${esc(f.it.name)}`}<small>${state.pick.names.has(f.it.name) ? 'lo metto in questo pasto' : 'tocca se lo metti in questo pasto'}</small></span>
     </button>${f.variants?.length && state.pick.names.has(f.it.name) ? variantChips(f) : ''}`;
+  const optBtn = (f) => `<button class="pick ${optOn(f) ? 'on' : ''}" data-act="pick-opt" data-name="${esc(f.it.name)}" aria-pressed="${optOn(f)}">
+      <span class="box">${optOn(f) ? '✔' : ''}</span>
+      <span><b>${esc(f.text)}</b> ${esc(f.it.name)}<small>${optOn(f) ? 'la metto in questo pasto' : 'tocca quando la metti'}</small></span></button>`;
+  const opts = m.fixed.filter((f) => f.opt); const fixedRows = m.fixed.filter((f) => !f.opt);
   const done = m.flex.filter((f) => f.givenBy);
   // menu pronto (emergenza): al posto degli ingredienti; restano da scegliere solo olio, kefir…
   const ready = num(state.pick.ready);
@@ -462,7 +469,8 @@ function mealCard(m) {
     <p class="when">${isToday ? 'Prossimo pasto' : 'Prossimo pasto: domani'}</p>
     <h2>${esc(m.meal.name)} <span class="time">ore ${esc(m.meal.time)}</span></h2>
     <p class="recipe">${esc(m.base?.name || 'Nessuna base proteica nel piano')}</p>
-    ${ready ? '' : `${m.flex.length && m.fixed.length ? '<h3 class="fixed-h">Sempre in questo pasto</h3>' : ''}<ul class="items">${m.fixed.map((f) => row(f.text, f.it.name, f.it.note, f.g == null)).join('')}</ul>`}
+    ${ready || !opts.length ? '' : `<div class="flex opt"><h3>Metà a pranzo, metà a cena</h3>${opts.map(optBtn).join('')}</div>`}
+    ${ready || !fixedRows.length ? '' : `${m.flex.length || opts.length ? '<h3 class="fixed-h">Sempre in questo pasto</h3>' : ''}<ul class="items">${fixedRows.map((f) => row(f.text, f.it.name, f.it.note, f.g == null)).join('')}</ul>`}
     ${isToday ? readyBox(ready) : ''}
     ${flexBox}
     <p class="tot">In ciotola: <b>${esc(fmtG(ready || totG))}</b>${ready ? ' di menu pronto' : pcs.length ? ` + ${esc(pcs.join(' + '))}` : ''}</p>
@@ -861,6 +869,11 @@ async function act(el) {
       case 'go': go(el.dataset.to); break;
       case 'variant': state.pick.vars = { ...state.pick.vars, [el.dataset.name]: el.dataset.v }; render(); break;
       case 'ready': state.pick.ready = num(el.dataset.g); render(); break;
+      case 'pick-opt': {
+        const n = el.dataset.name; state.pick.opt ||= new Set();
+        if (state.pick.opt.has(n)) state.pick.opt.delete(n); else state.pick.opt.add(n);
+        render(); break;
+      }
       case 'pick': {
         const n = el.dataset.name;
         if (state.pick.names.has(n)) state.pick.names.delete(n); else state.pick.names.add(n);
@@ -886,11 +899,13 @@ async function act(el) {
         if (m.done.length && !await ask(`${m.meal.name}: già dato da ${m.done[0].by_name}. Segnarlo di nuovo?`)) return;
         const ready = num(state.pick.ready);
         const flex = m.flex.filter((f) => !f.givenBy && state.pick.names.has(f.it.name) && (!ready || f.extra)).map((f) => f.it.name);
+        const skip = ready ? [] : m.fixed.filter((f) => f.opt && !state.pick.opt?.has(f.it.name)).map((f) => f.it.name);
+        if (skip.length && !await ask(`Non hai spuntato: ${skip.map((x) => x.toLowerCase()).join(', ')}. Segno il pasto senza?`, 'Sì, senza', 'No, torno indietro')) return;
         const flexVar = {};
         m.flex.filter((f) => f.variants?.length && flex.includes(f.it.name)).forEach((f) => { if (state.pick.vars?.[f.it.name]) flexVar[f.it.name] = state.pick.vars[f.it.name]; });
         state.busy = true;
         if (navigator.vibrate) navigator.vibrate(40);
-        const r = await s.addEvent(newEvent('meal', day, slot, { base: ready ? 'Menu BARF pronto' : m.base?.name || '', flex, flexVar, ...(ready ? { ready } : {}) }));
+        const r = await s.addEvent(newEvent('meal', day, slot, { base: ready ? 'Menu BARF pronto' : m.base?.name || '', flex, flexVar, ...(skip.length ? { skip } : {}), ...(ready ? { ready } : {}) }));
         state.busy = false; state.pick = { key: '', names: new Set() };
         toast(r?.queued ? 'Segnato. Senza rete: lo invio appena torna.' : `✔ ${m.meal.name} segnato`);
         render(); break;

@@ -151,6 +151,7 @@ html.simple .big { min-height: 80px; }
 .row.item .gr[placeholder] { flex: 1 1 10em; text-align: left; }
 
 .flex { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; margin: 12px 0; display: grid; gap: 8px; }
+.flex.opt { margin-top: .6em; }
 .fixed-h { margin: .4em 0 0; font-size: .85em; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .flex h3 { margin: 0; font-size: .85em; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .pick { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; min-height: 56px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 12px; padding: 8px 12px; }
