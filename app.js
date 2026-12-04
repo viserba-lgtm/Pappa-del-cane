@@ -462,7 +462,7 @@ function mealCard(m) {
     <p class="when">${isToday ? 'Prossimo pasto' : 'Prossimo pasto: domani'}</p>
     <h2>${esc(m.meal.name)} <span class="time">ore ${esc(m.meal.time)}</span></h2>
     <p class="recipe">${esc(m.base?.name || 'Nessuna base proteica nel piano')}</p>
-    ${ready ? '' : `<ul class="items">${m.fixed.map((f) => row(f.text, f.it.name, f.it.note, f.g == null)).join('')}</ul>`}
+    ${ready ? '' : `${m.flex.length && m.fixed.length ? '<h3 class="fixed-h">Sempre in questo pasto</h3>' : ''}<ul class="items">${m.fixed.map((f) => row(f.text, f.it.name, f.it.note, f.g == null)).join('')}</ul>`}
     ${isToday ? readyBox(ready) : ''}
     ${flexBox}
     <p class="tot">In ciotola: <b>${esc(fmtG(ready || totG))}</b>${ready ? ' di menu pronto' : pcs.length ? ` + ${esc(pcs.join(' + '))}` : ''}</p>
