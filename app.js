@@ -108,10 +108,10 @@ function mealPlan(day, i) {
   for (const it of items) {
     const q = qtyOf(it); const sp = it.split ?? 'half';
     // proteina della base divisa tra i pasti (es. carne 225 g a pranzo e 225 g a cena): si spunta in ogni pasto
-    const opt = q.g != null && !!base?.items.includes(it);
+    const opt = true;
     if (sp === 'half') fixed.push({ it, g: q.g != null ? q.g / n : null, text: q.g != null ? fmtG(q.g / n) : q.text, opt });
     else if (sp === 'any') flex.push({ it, ...q, givenBy: given.get(it.name) });
-    else if (+sp === i) fixed.push({ it, ...q });
+    else if (+sp === i) fixed.push({ it, ...q, opt });
   }
   const today = (x) => !num(x.perWeek) && (x.days || []).includes(weekday(day));
   const extras = p.extras.filter((x) => x.slot === i && today(x));
@@ -205,7 +205,7 @@ function usedBy(e, s) {
     const sp = it.split ?? 'half'; const q = amountOf(it);
     if (sp === 'half') { if (!(e.data?.skip || []).includes(it.name)) used += useAmt(s, q / n); }
     else if (sp === 'any') { if ((e.data?.flex || []).includes(it.name)) used += useAmt(s, q); }
-    else if (+sp === e.slot) used += useAmt(s, q);
+    else if (+sp === e.slot && !(e.data?.skip || []).includes(it.name)) used += useAmt(s, q);
   }
   return used;
 }
@@ -439,7 +439,7 @@ function mealCard(m) {
   const key = `${m.day}:${m.i}`;
   const todo = m.flex.filter((f) => !f.givenBy);
   if (state.pick.key !== key) {
-    state.pick = { key, names: new Set(m.last ? todo.map((f) => f.it.name) : []), vars: {}, opt: new Set() };
+    state.pick = { key, names: new Set(), vars: {}, opt: new Set() };
     todo.filter((f) => f.variants?.length).forEach((f) => { state.pick.vars[f.it.name] = nextVariant(f.it.name, f.variants); });
   }
   const optOn = (f) => state.pick.opt?.has(f.it.name);
@@ -447,34 +447,29 @@ function mealCard(m) {
   const totG = inBowl.reduce((a, f) => a + (f.g || 0), 0);
   const pcs = inBowl.filter((f) => f.g == null).map((f) => f.text);
 
-  const pickBtn = (f) => `<button class="pick ${state.pick.names.has(f.it.name) ? 'on' : ''}" data-act="pick" data-name="${esc(f.it.name)}" aria-pressed="${state.pick.names.has(f.it.name)}">
-      <span class="box">${state.pick.names.has(f.it.name) ? '✔' : ''}</span>
-      <span>${f.extra ? `<b>${esc(f.it.name)}</b> · ${esc(f.text)}` : `<b>${esc(f.text)}</b> ${esc(f.it.name)}`}<small>${state.pick.names.has(f.it.name) ? 'lo metto in questo pasto' : 'tocca se lo metti in questo pasto'}</small></span>
-    </button>${f.variants?.length && state.pick.names.has(f.it.name) ? variantChips(f) : ''}`;
-  const optBtn = (f) => `<button class="pick ${optOn(f) ? 'on' : ''}" data-act="pick-opt" data-name="${esc(f.it.name)}" aria-pressed="${optOn(f)}">
-      <span class="box">${optOn(f) ? '✔' : ''}</span>
-      <span><b>${esc(f.text)}</b> ${esc(f.it.name)}<small>${optOn(f) ? 'la metto in questo pasto' : 'tocca quando la metti'}</small></span></button>`;
-  const opts = m.fixed.filter((f) => f.opt); const fixedRows = m.fixed.filter((f) => !f.opt);
+  const box = (on, act, name, main, note) => `<button class="pick ${on ? 'on' : ''}" data-act="${act}" data-name="${esc(name)}" aria-pressed="${on}">
+      <span class="box">${on ? '✔' : ''}</span><span>${main}${note ? `<small>${esc(note)}</small>` : ''}</span></button>`;
   const done = m.flex.filter((f) => f.givenBy);
-  // menu pronto (emergenza): al posto degli ingredienti; restano da scegliere solo olio, kefir…
   const ready = num(state.pick.ready);
-  const todoShown = ready ? todo.filter((f) => f.extra) : todo;
-  const flexBox = m.flex.length ? `<div class="flex">
-      ${todoShown.length ? `<h3>${ready ? 'Aggiungi anche?' : m.last ? 'Da dare ancora oggi' : 'A pranzo o a cena: tocca cosa metti adesso'}</h3>${todoShown.map(pickBtn).join('')}` : ''}
-      ${!ready && m.last && todo.some((f) => !state.pick.names.has(f.it.name)) ? '<p class="warn">È l\'ultimo pasto: oggi non l\'ha ancora avuto.</p>' : ''}
-      ${done.length ? `<div class="given-list"><h3>Già dato oggi</h3>${done.map((f) => `<p class="given">✔ ${esc(f.it.name)}${f.givenBy.data?.flexVar?.[f.it.name] ? ` (${esc(f.givenBy.data.flexVar[f.it.name])})` : ''} · ${esc(f.text)} <small>a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')}, da ${esc(f.givenBy.by_name)}</small></p>`).join('')}</div>` : ''}
-    </div>` : '';
-
+  const list = ready
+    ? todo.filter((f) => f.extra).map((f) => box(state.pick.names.has(f.it.name), 'pick', f.it.name, `<b>${esc(f.it.name)}</b> · ${esc(f.text)}`, 'a pranzo o a cena'))
+    : [
+      ...m.fixed.map((f) => box(optOn(f), 'pick-opt', f.it.name, `<b>${esc(f.text)}</b> ${esc(f.it.name)}`, f.it.note)),
+      ...todo.map((f) => box(state.pick.names.has(f.it.name), 'pick', f.it.name, f.extra ? `<b>${esc(f.it.name)}</b> · ${esc(f.text)}` : `<b>${esc(f.text)}</b> ${esc(f.it.name)}`, 'una volta al giorno, a pranzo o a cena'))
+        .concat(todo.filter((f) => f.variants?.length && state.pick.names.has(f.it.name)).map(variantChips)),
+      ...m.extras.map((x) => box(state.pick.names.has(x.name), 'pick', x.name, `<b>${esc(x.name)}</b> · ${esc(x.qty)}`, 'in questo pasto')),
+    ];
+  const missing = !ready && m.last ? todo.filter((f) => !state.pick.names.has(f.it.name)) : [];
   return `<section class="card now">
     <p class="when">${isToday ? 'Prossimo pasto' : 'Prossimo pasto: domani'}</p>
     <h2>${esc(m.meal.name)} <span class="time">ore ${esc(m.meal.time)}</span></h2>
     <p class="recipe">${esc(m.base?.name || 'Nessuna base proteica nel piano')}</p>
-    ${ready || !opts.length ? '' : `<div class="flex opt"><h3>Metà a pranzo, metà a cena</h3>${opts.map(optBtn).join('')}</div>`}
-    ${ready || !fixedRows.length ? '' : `${m.flex.length || opts.length ? '<h3 class="fixed-h">Sempre in questo pasto</h3>' : ''}<ul class="items">${fixedRows.map((f) => row(f.text, f.it.name, f.it.note, f.g == null)).join('')}</ul>`}
     ${isToday ? readyBox(ready) : ''}
-    ${flexBox}
+    <div class="flex checklist"><h3>${ready ? 'Aggiungi anche?' : 'Spunta quello che gli dai'}</h3>${list.join('')}
+      ${missing.length ? `<p class="warn">È l'ultimo pasto: oggi non ha ancora avuto ${esc(missing.map((f) => f.it.name.toLowerCase()).join(', '))}.</p>` : ''}
+      ${done.length ? `<div class="given-list"><h3>Già dato oggi</h3>${done.map((f) => `<p class="given">✔ ${esc(f.it.name)}${f.givenBy.data?.flexVar?.[f.it.name] ? ` (${esc(f.givenBy.data.flexVar[f.it.name])})` : ''} · ${esc(f.text)} <small>a ${esc(state.plan.meals[f.givenBy.slot]?.name.toLowerCase() || '')}, da ${esc(f.givenBy.by_name)}</small></p>`).join('')}</div>` : ''}
+    </div>
     <p class="tot">In ciotola: <b>${esc(fmtG(ready || totG))}</b>${ready ? ' di menu pronto' : pcs.length ? ` + ${esc(pcs.join(' + '))}` : ''}</p>
-    ${m.extras.length ? `<div class="extras"><h3>Aggiungi anche</h3><ul>${m.extras.map((x) => `<li><b>${esc(x.qty)}</b> · ${esc(x.name)}</li>`).join('')}</ul></div>` : ''}
     ${isToday
       ? `<button class="big ok" data-act="done" data-day="${m.day}" data-slot="${m.i}" ${state.busy ? 'disabled' : ''}>✔ Fatto, l'ho dato io<br><small>${esc(state.me.name)}</small></button>`
       : '<p class="hint">Il pasto di domani si segna domani.</p>'}
