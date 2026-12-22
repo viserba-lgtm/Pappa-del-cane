@@ -102,3 +102,9 @@ vederlo comparire sull'altro, uso senza rete.
 - Preparazione e freezer: porzioni preparate e rimaste, cosa scongelare.
 - Report da esportare per il nutrizionista (PDF).
 - Più cani per famiglia. App negli store con Capacitor.
+
+## Timbra (cartella `timbra/`)
+
+App separata per segnare ore di lavoro, straordinari, assenze e guadagni. Non usa Supabase: i dati
+restano sul telefono, con copia e ripristino dalla scheda **Lavori**. Quando si cambia un file di
+`timbra/`, aumentare `VERSION` in `timbra/sw.js`.
