@@ -12,6 +12,8 @@ export const MIN = 60000;
 export const TYPES = {
   ferie: { label: 'Ferie', paid: true }, malattia: { label: 'Malattia', paid: true },
   permesso: { label: 'Permesso', paid: true }, festivo: { label: 'Festività', paid: true },
+  riposo: { label: 'Riposo', paid: false, rest: true }, // toglie le ore previste del giorno
+  compensativo: { label: 'Riposo compensativo', short: 'Recup.', paid: false, comp: true }, // le ore previste restano: il saldo scende
   nonpagato: { label: 'Assenza non pagata', paid: false },
 };
 
@@ -70,11 +72,26 @@ export function summary(data, from, to, jobId = '', today = dayStr()) {
     const dates = [...all, ...absAll].filter((x) => x.job === j.id).map((x) => x.date).sort();
     if (!dates.length || !j.schedule?.some(Boolean)) continue;
     const has = new Set(dates); let p = 0;
+    const rest = new Set(absAll.filter((x) => x.job === j.id && TYPES[x.type]?.rest).map((x) => x.date));
     const end = to < today ? to : today;
-    for (let d = from > dates[0] ? from : dates[0]; d <= end; d = addDays(d, 1)) if (d < today || has.has(d)) p += (j.schedule[weekday(d)] || 0) * 60;
+    for (let d = from > dates[0] ? from : dates[0]; d <= end; d = addDays(d, 1)) if (!rest.has(d) && (d < today || has.has(d))) p += (j.schedule[weekday(d)] || 0) * 60;
     (byJob[j.id] ??= blank()).planned = p; tot.planned += p;
     const done = (x) => x.job === j.id && x.date <= today;
-    balance += list.filter(done).reduce((a, x) => a + x.min, 0) + abs.filter(done).reduce((a, x) => a + x.hours * 60, 0) - p;
+    balance += list.filter(done).reduce((a, x) => a + x.min, 0) + abs.filter((x) => done(x) && !TYPES[x.type]?.comp).reduce((a, x) => a + x.hours * 60, 0) - p;
   }
   return { list, abs, tot, byJob, byDay, balance };
+}
+
+// Ferie di un anno, in giorni. Mezza giornata = ore segnate / ore previste quel giorno; senza orario previsto ogni voce vale un giorno.
+export function vacation(data, j, year, today = dayStr()) {
+  const { carry = 0, used: before = 0 } = j.vac?.[year] || {};
+  const week = j.schedule.filter(Boolean); const avg = week.reduce((a, b) => a + b, 0) / (week.length || 1);
+  let used = before; let booked = 0;
+  for (const d of data.days) {
+    if (d.job !== j.id || d.type !== 'ferie' || !d.date.startsWith(`${year}-`)) continue;
+    const n = week.length ? Math.min(1, d.hours / (j.schedule[weekday(d.date)] || avg)) : 1;
+    if (d.date <= today) used += n; else booked += n;
+  }
+  const total = (j.vacDays || 0) + carry;
+  return { total, used, booked, left: total - used - booked };
 }

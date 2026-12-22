@@ -1,4 +1,4 @@
-import { pad, dayStr, parseDay, addDays, weekday, weekStart, hm, at, MIN, TYPES, roundTime, entryMin, computeEntries, summary } from './calc.js';
+import { pad, dayStr, parseDay, addDays, weekday, weekStart, hm, at, MIN, TYPES, roundTime, entryMin, computeEntries, summary, vacation } from './calc.js';
 import { makePdf } from './pdf.js';
 
 const $ = (s) => document.querySelector(s);
@@ -63,7 +63,7 @@ const entryItem = (e) => {
   const j = job(e.job);
   return `<button class="item" data-a="entry" data-id="${e.id}">${dot(j)}<div>${esc(j?.name)}<small class="num">${hm(e.start)} – ${hm(e.end)}${e.breakMin ? ` · pausa ${e.breakMin} min` : ''}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}</div><span class="r num">${dur(e.min)}<small>${e.ot ? `straord. ${dur(e.ot)}` : e.pay ? eur(e.pay) : ''}</small></span></button>`;
 };
-const absItem = (d) => `<button class="item" data-a="abs" data-id="${d.id}">${dot(job(d.job))}<div>${TYPES[d.type]?.label}<small>${esc(job(d.job)?.name)}</small></div><span class="r num">${dur(d.hours * 60)}</span></button>`;
+const absItem = (d) => `<button class="item" data-a="abs" data-id="${d.id}">${dot(job(d.job))}<div>${TYPES[d.type]?.label}<small>${esc(job(d.job)?.name)}</small></div><span class="r num">${d.hours ? dur(d.hours * 60) : ''}</span></button>`;
 const dayList = (day) => {
   const h = computeEntries(data.entries, data.jobs).filter((e) => e.date === day).map(entryItem).join('') + data.days.filter((d) => d.date === day).map(absItem).join('');
   return h ? `<div class="list">${h}</div>` : '<p class="mut">Nessuna ora segnata.</p>';
@@ -90,7 +90,7 @@ const views = {
     const s = summary(data, first, `${ui.month}-${pad(n)}`); let cells = GG.map((g) => `<i>${g}</i>`).join('') + '<span></span>'.repeat(weekday(first));
     for (let i = 1; i <= n; i++) {
       const k = `${ui.month}-${pad(i)}`; const a = s.abs.find((x) => x.date === k); const m = s.byDay[k];
-      const lab = m ? `${Math.floor(m / 60)}:${pad(Math.round(m) % 60)}` : a ? TYPES[a.type]?.label.slice(0, 6) : '';
+      const lab = m ? `${Math.floor(m / 60)}:${pad(Math.round(m) % 60)}` : a ? TYPES[a.type]?.short || TYPES[a.type]?.label.slice(0, 6) : '';
       cells += `<button data-a="day" data-day="${k}" aria-pressed="${k === ui.day}" class="${k === dayStr() ? 'today' : ''}">${i}<small class="num">${lab}</small></button>`;
     }
     return `<h1>Ore</h1><div class="nav"><button data-a="month" data-n="-1" aria-label="Mese precedente">‹</button><b>${MESI[d.getMonth()]} ${d.getFullYear()}<br><span class="mut num">${dur(s.tot.min)}</span></b><button data-a="month" data-n="1" aria-label="Mese successivo">›</button></div>
@@ -107,6 +107,7 @@ const views = {
       ${ui.per === 'periodo' ? `<div class="row"><label>Dal<input type="date" data-ui="from" value="${ui.from}"></label><label>Al<input type="date" data-ui="to" value="${ui.to}"></label></div>` : `<div class="nav"><button data-a="ref" data-n="-1" aria-label="Precedente">‹</button><b>${label}</b><button data-a="ref" data-n="1" aria-label="Successivo">›</button></div>`}
       ${data.jobs.length > 1 ? `<label>Lavoro<select data-ui="job"><option value="">Tutti</option>${data.jobs.map((j) => `<option value="${j.id}" ${ui.job === j.id ? 'selected' : ''}>${esc(j.name)}</option>`).join('')}</select></label>` : ''}
       <div class="card stats num">${st('Ore lavorate', dur(t.min))}${st('Straordinari', dur(t.ot))}${t.planned ? st('Ore previste', dur(t.planned)) + st('Saldo ore', (s.balance > 0 ? '+' : '') + dur(s.balance)) : ''}${t.absMin ? st('Assenze', dur(t.absMin)) : ''}${t.night ? st('Ore di notte (22–6)', dur(t.night)) : ''}${t.pay ? st('Lordo', eur(t.pay)) : ''}${t.net !== t.pay ? st('Netto stimato', eur(t.net)) : ''}</div>
+      ${vacCard(+from.slice(0, 4))}
       ${t.min && bars.length ? `<div class="card" role="img" aria-label="Ore lavorate, massimo ${dur(max)}"><span class="mut">Ore lavorate, massimo ${dur(max)}</span><div class="chart">${bars.map(([l, v]) => `<div><i style="height:${(v / max) * 100}px"></i><span>${l}</span></div>`).join('')}</div></div>` : ''}
       ${!ui.job && Object.keys(s.byJob).length > 1 ? `<h2>Per lavoro</h2><div class="list">${Object.entries(s.byJob).map(([id, o]) => `<div class="item">${dot(job(id))}<div>${esc(job(id)?.name)}</div><span class="r num">${dur(o.min)}<small>${o.pay ? eur(o.pay) : ''}</small></span></div>`).join('')}</div>` : ''}
       <h2>Esporta</h2><div class="row"><button class="btn main" data-a="pdf">PDF</button><button class="btn" data-a="csv">Excel (CSV)</button></div>
@@ -120,6 +121,13 @@ const views = {
       <div class="row"><button class="btn" data-a="backup">Salva una copia</button><button class="btn" data-a="restore">Ripristina</button></div>`;
   },
 };
+const days = (n) => `${n.toLocaleString('it-IT', { maximumFractionDigits: 1 })} ${n === 1 ? 'giorno' : 'giorni'}`;
+function vacCard(y) {
+  return data.jobs.filter((j) => (!ui.job || j.id === ui.job) && !j.archived).map((j) => {
+    const v = vacation(data, j, y); if (!v.total && !v.used && !v.booked) return '';
+    return `<div class="card"><p>${dot(j)} <b>Ferie ${y}</b>${data.jobs.length > 1 ? ` · ${esc(j.name)}` : ''}</p><div class="stats num"><div><span>Usate</span><b>${days(v.used)}</b></div><div><span>In programma</span><b>${days(v.booked)}</b></div>${v.total ? `<div><span>Restano</span><b>${days(v.left)}</b></div><div><span>Totale</span><b>${days(v.total)}</b></div>` : ''}</div>${v.total ? '' : '<p class="mut">Per vedere quante ne restano, inserisci i giorni di ferie all’anno nella scheda Lavori.</p>'}</div>`;
+  }).join('');
+}
 function range() {
   const r = ui.ref; const d = parseDay(r); const y = d.getFullYear(); const m = d.getMonth();
   if (ui.per === 'settimana') { const a = weekStart(r); const b = addDays(a, 6); return [a, b, `${dShort(a)} – ${dShort(b)}`]; }
@@ -168,29 +176,33 @@ function entryForm(id, day) {
 function absForm(id, day) {
   const d = data.days.find((x) => x.id === id);
   form(d ? 'Modifica assenza' : 'Aggiungi assenza', `${jobSel(d?.job || data.lastJob)}<label>Tipo<select name="type">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}" ${d?.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
-    <div class="row">${inp(d ? 'Giorno' : 'Dal', 'from', d?.date || day, 'date')}${d ? '' : inp('Al', 'to', day, 'date')}</div>${dec('Ore al giorno', 'hours', d?.hours)}${d ? '' : '<p class="mut">Lascia vuoto per usare l’orario previsto del lavoro: i giorni liberi vengono saltati.</p>'}`, (v) => {
+    <div class="row">${inp(d ? 'Giorno' : 'Dal', 'from', d?.date || day, 'date')}${d ? '' : inp('Al', 'to', day, 'date')}</div>${dec('Ore al giorno', 'hours', d?.hours)}${d ? '' : '<p class="mut">Lascia vuoto per usare l’orario previsto del lavoro: i giorni liberi vengono saltati.</p>'}<p class="mut">Riposo: le ore non servono e il saldo non cambia. Riposo compensativo: le ore vengono tolte dal saldo.</p>`, (v) => {
     const j = job(v.job); if (!j) return 'Aggiungi prima un lavoro.';
     const to = d ? v.from : v.to; if (!v.from || !to || to < v.from) return 'Controlla le date.';
     if (addDays(v.from, 366) < to) return 'Il periodo può durare al massimo un anno.';
-    const h = pos(v.hours); if (d && !h) return 'Inserisci le ore.'; if (h > 24) return 'Le ore al giorno sono troppe.';
-    const planned = j.schedule.some(Boolean); if (!h && !planned) return 'Inserisci le ore al giorno.';
+    const { rest, comp } = TYPES[v.type]; const h = rest ? 0 : pos(v.hours); if (d && !h && !rest) return 'Inserisci le ore.'; if (h > 24) return 'Le ore al giorno sono troppe.';
+    const planned = j.schedule.some(Boolean); if (!h && !planned && !rest) return 'Inserisci le ore al giorno.';
     const add = [];
-    for (let x = v.from; x <= to; x = addDays(x, 1)) { const p = j.schedule[weekday(x)]; if (!d && planned && !p && v.from !== to) continue; if (h || p) add.push({ id: d?.id || uid(), job: j.id, type: v.type, date: x, hours: h || p }); }
+    for (let x = v.from; x <= to; x = addDays(x, 1)) { const p = j.schedule[weekday(x)]; if (!rest && !d && planned && !p && v.from !== to) continue; if (comp && planned && !p) continue; if (rest || h || p) add.push({ id: d?.id || uid(), job: j.id, type: v.type, date: x, hours: rest ? 0 : h || p }); }
     if (!add.length) return 'In queste date non ci sono ore previste.';
+    const clash = add.find((a) => data.days.some((x) => x.id !== d?.id && x.job === j.id && x.date === a.date && (x.type === a.type || rest || TYPES[x.type]?.rest)));
+    if (clash) return `Il ${dShort(clash.date)} c’è già un’assenza: modifica o elimina quella.`;
     data.days = [...data.days.filter((x) => x.id !== d?.id), ...add];
   }, d && (() => remove('days', id, 'Assenza eliminata')));
 }
 const COLORS = ['#3d5a9e', '#d4572a', '#3f8f6b', '#9a4f96', '#c39218', '#3a8fa3'];
 function jobForm(id) {
-  const j = job(id); const s = j?.schedule || Array(7).fill(0);
+  const j = job(id); const s = j?.schedule || Array(7).fill(0); const y = new Date().getFullYear(); const vac = j?.vac?.[y];
   form(j ? 'Modifica lavoro' : 'Nuovo lavoro', `<div class="row">${inp('Nome', 'name', j?.name || '', 'text', 'autocomplete="off"')}</div><div class="row">${dec('Paga lorda all’ora (€)', 'rate', j?.rate)}${inp('Colore', 'color', j?.color || COLORS[data.jobs.length % COLORS.length], 'color')}</div>
     <h2>Orario previsto</h2><div class="week">${GG.map((g, i) => dec(g, 's' + i, s[i])).join('')}</div>
     <h2>Straordinari</h2><div class="row">${dec('Oltre ore al giorno', 'otDay', j?.otDay)}${dec('Oltre ore a settimana', 'otWeek', j?.otWeek)}</div><div class="row">${dec('Maggiorazione straord. %', 'otPct', j?.otPct)}${dec('Maggiorazione notte %', 'nightPct', j?.nightPct)}</div>
     <h2>Pausa automatica</h2><div class="row">${dec('Se il turno supera (ore)', 'breakAfter', j?.breakAfter)}${dec('Togli (minuti)', 'breakMin', j?.breakMin)}</div>
+    <h2>Ferie</h2>${dec('Giorni di ferie all’anno', 'vacDays', j?.vacDays)}<div class="row">${dec(`Rimaste da prima del ${y}`, 'carry', vac?.carry)}${dec(`Già usate nel ${y}, non segnate qui`, 'used', vac?.used)}</div>
     <h2>Netto</h2>${dec('Trattenute stimate %', 'taxPct', j?.taxPct)}`, (v) => {
     if (!v.name.trim()) return 'Scrivi il nome del lavoro.';
     const n = { archived: false, ...j, id: j?.id || uid(), name: v.name.trim(), color: v.color, schedule: GG.map((_, i) => Math.min(24, pos(v['s' + i]))) };
-    for (const k of ['rate', 'otDay', 'otWeek', 'otPct', 'nightPct', 'breakAfter', 'breakMin']) n[k] = pos(v[k]);
+    for (const k of ['rate', 'otDay', 'otWeek', 'otPct', 'nightPct', 'breakAfter', 'breakMin', 'vacDays']) n[k] = pos(v[k]);
+    n.vac = { ...j?.vac, [y]: { carry: pos(v.carry), used: pos(v.used) } };
     n.taxPct = Math.min(100, pos(v.taxPct));
     if (j) data.jobs[data.jobs.indexOf(j)] = n; else { data.jobs.push(n); data.lastJob = n.id; }
   }, j && (() => {
@@ -228,7 +240,7 @@ function exportPdf() {
   const pdf = makePdf({ title: 'Foglio ore', head: [`Periodo: ${label}`, `Lavoro: ${ui.job ? job(ui.job).name : 'tutti'}`],
     cols: [{ label: 'Data', x: 40 }, { label: 'Lavoro', x: 118, max: 18 }, { label: 'Orario', x: 218, max: 18 }, { label: 'Pausa', x: 300 }, { label: 'Ore', x: 340 }, { label: 'Straord.', x: 387 }, { label: 'Lordo', x: 434 }, { label: 'Nota', x: 494, max: 13 }],
     rows: rows(s).map((e) => e.start ? [`${GG[weekday(e.date)]} ${dShort(e.date)}`, job(e.job)?.name, `${hm(e.start)} - ${hm(e.end)}`, e.breakMin || '', dur(e.min), e.ot ? dur(e.ot) : '', e.pay ? eur(e.pay).replace(/\u00a0/g, ' ') : '', e.note || '']
-      : [`${GG[weekday(e.date)]} ${dShort(e.date)}`, job(e.job)?.name, TYPES[e.type]?.label, '', dur(e.hours * 60), '', TYPES[e.type]?.paid && job(e.job)?.rate ? eur(e.hours * job(e.job).rate) : '', '']),
+      : [`${GG[weekday(e.date)]} ${dShort(e.date)}`, job(e.job)?.name, TYPES[e.type]?.label, '', e.hours ? dur(e.hours * 60) : '', '', TYPES[e.type]?.paid && job(e.job)?.rate ? eur(e.hours * job(e.job).rate) : '', '']),
     foot: [`Ore lavorate: ${dur(T.min)}`, `Straordinari: ${dur(T.ot)}`, ...(T.absMin ? [`Assenze: ${dur(T.absMin)}`] : []), ...(T.pay ? [`Totale lordo: ${eur(T.pay)}`] : [])] });
   share(`ore_${f}_${t}.pdf`, pdf, 'application/pdf');
 }

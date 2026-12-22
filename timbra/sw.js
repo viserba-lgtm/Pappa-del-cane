@@ -1,5 +1,5 @@
 // L'app si apre anche senza rete. Tocca solo le proprie cache ("timbra-"): il sito ospita anche Pappa.
-const VERSION = 'timbra-v1';
+const VERSION = 'timbra-v2';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './calc.js', './pdf.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
