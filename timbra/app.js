@@ -65,7 +65,7 @@ const entryItem = (e) => {
 };
 const absItem = (d) => `<button class="item" data-a="abs" data-id="${d.id}">${dot(job(d.job))}<div>${TYPES[d.type]?.label}<small>${esc(job(d.job)?.name)}</small></div><span class="r num">${d.hours ? dur(d.hours * 60) : ''}</span></button>`;
 const dayList = (day) => {
-  const h = computeEntries(data.entries, data.jobs).filter((e) => e.date === day).map(entryItem).join('') + data.days.filter((d) => d.date === day).map(absItem).join('');
+  const h = computeEntries(data.entries, data.jobs, data.days).filter((e) => e.date === day).map(entryItem).join('') + data.days.filter((d) => d.date === day).map(absItem).join('');
   return h ? `<div class="list">${h}</div>` : '<p class="mut">Nessuna ora segnata.</p>';
 };
 const welcome = () => `<h1>Timbra</h1><div class="card"><p><b>Aggiungi il tuo lavoro per cominciare.</b></p><p class="mut">Serve solo il nome. Paga oraria, straordinari e orario previsto li puoi mettere anche dopo.</p><button class="btn main" data-a="job" style="width:100%;margin-top:10px">Aggiungi lavoro</button></div><button class="btn" data-a="restore">Ho già una copia da ripristinare</button>`;
@@ -73,7 +73,7 @@ const welcome = () => `<h1>Timbra</h1><div class="card"><p><b>Aggiungi il tuo la
 const views = {
   oggi() {
     const t = dayStr(); const r = data.run; const sel = active().some((j) => j.id === data.lastJob) ? data.lastJob : active()[0]?.id;
-    const w = summary(data, weekStart(t), t); const m = summary(data, t.slice(0, 8) + '01', t);
+    const w = summary(data, weekStart(t), t); const td = parseDay(t); const m = summary(data, t.slice(0, 8) + '01', dayStr(new Date(td.getFullYear(), td.getMonth() + 1, 0)));
     const clock = r ? `<div class="card clock"><p>${dot(job(r.job))} <b>${esc(job(r.job)?.name)}</b></p><div class="t num" id="clk">${clockText(runMs())}</div><p class="mut">${r.breakStart ? `In pausa dalle ${hm(r.breakStart)}` : `Al lavoro dalle ${hm(r.start)}`}</p>
       <button class="btn go" data-a="out">Timbra uscita</button><div class="row"><button class="btn" data-a="pause">${r.breakStart ? 'Riprendi' : 'Pausa'}</button><button class="btn" data-a="run">Correggi</button></div></div>`
       : active().length ? `<div class="card clock"><label>Lavoro<select id="pick">${active().map((j) => `<option value="${j.id}" ${j.id === sel ? 'selected' : ''}>${esc(j.name)}</option>`).join('')}</select></label><button class="btn main" data-a="in">Timbra entrata</button></div>`
@@ -98,6 +98,7 @@ const views = {
   },
   riepilogo() {
     const [from, to, label] = range(); const s = summary(data, from, to, ui.job); const t = s.tot;
+    const mj = data.jobs.filter((j) => j.otMonth && (!ui.job || j.id === ui.job)); const monthly = ui.per === 'mese' && mj.length === 1 ? mj[0] : null;
     const st = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
     let bars = [];
     if (ui.per === 'anno') bars = MESI.map((m, i) => [m[0].toUpperCase(), Object.entries(s.byDay).filter(([k]) => +k.slice(5, 7) === i + 1).reduce((a, [, v]) => a + v, 0)]);
@@ -106,7 +107,7 @@ const views = {
     return `<h1>Riepilogo</h1><div class="seg">${['settimana', 'mese', 'anno', 'periodo'].map((p) => `<button data-a="per" data-p="${p}" aria-pressed="${ui.per === p}">${p[0].toUpperCase() + p.slice(1)}</button>`).join('')}</div>
       ${ui.per === 'periodo' ? `<div class="row"><label>Dal<input type="date" data-ui="from" value="${ui.from}"></label><label>Al<input type="date" data-ui="to" value="${ui.to}"></label></div>` : `<div class="nav"><button data-a="ref" data-n="-1" aria-label="Precedente">‹</button><b>${label}</b><button data-a="ref" data-n="1" aria-label="Successivo">›</button></div>`}
       ${data.jobs.length > 1 ? `<label>Lavoro<select data-ui="job"><option value="">Tutti</option>${data.jobs.map((j) => `<option value="${j.id}" ${ui.job === j.id ? 'selected' : ''}>${esc(j.name)}</option>`).join('')}</select></label>` : ''}
-      <div class="card stats num">${st('Ore lavorate', dur(t.min))}${st('Straordinari', dur(t.ot))}${t.planned ? st('Ore previste', dur(t.planned)) + st('Saldo ore', (s.balance > 0 ? '+' : '') + dur(s.balance)) : ''}${t.absMin ? st('Assenze', dur(t.absMin)) : ''}${t.night ? st('Ore di notte (22–6)', dur(t.night)) : ''}${t.pay ? st('Lordo', eur(t.pay)) : ''}${t.net !== t.pay ? st('Netto stimato', eur(t.net)) : ''}</div>
+      <div class="card stats num">${st('Ore lavorate', dur(t.min))}${st('Straordinari', dur(t.ot))}${t.planned ? st('Ore previste', dur(t.planned)) + st('Saldo ore', (s.balance > 0 ? '+' : '') + dur(s.balance)) : ''}${t.absMin ? st('Assenze', dur(t.absMin)) : ''}${t.night ? st('Ore di notte (22–6)', dur(t.night)) : ''}${t.sun && data.jobs.some((j) => j.sunPct) ? st('Ore di domenica', dur(t.sun)) : ''}${monthly ? st(`Verso le ${String(monthly.otMonth).replace('.', ',')} ore`, dur(s.byJob[monthly.id]?.thr || 0)) : ''}${t.fixed ? st('Voci fisse', eur(t.fixed)) : ''}${t.pay ? st('Lordo', eur(t.pay)) : ''}${t.net !== t.pay ? st('Netto stimato', eur(t.net)) : ''}</div>
       ${vacCard(+from.slice(0, 4))}
       ${t.min && bars.length ? `<div class="card" role="img" aria-label="Ore lavorate, massimo ${dur(max)}"><span class="mut">Ore lavorate, massimo ${dur(max)}</span><div class="chart">${bars.map(([l, v]) => `<div><i style="height:${(v / max) * 100}px"></i><span>${l}</span></div>`).join('')}</div></div>` : ''}
       ${!ui.job && Object.keys(s.byJob).length > 1 ? `<h2>Per lavoro</h2><div class="list">${Object.entries(s.byJob).map(([id, o]) => `<div class="item">${dot(job(id))}<div>${esc(job(id)?.name)}</div><span class="r num">${dur(o.min)}<small>${o.pay ? eur(o.pay) : ''}</small></span></div>`).join('')}</div>` : ''}
@@ -195,13 +196,14 @@ function jobForm(id) {
   const j = job(id); const s = j?.schedule || Array(7).fill(0); const y = new Date().getFullYear(); const vac = j?.vac?.[y];
   form(j ? 'Modifica lavoro' : 'Nuovo lavoro', `<div class="row">${inp('Nome', 'name', j?.name || '', 'text', 'autocomplete="off"')}</div><div class="row">${dec('Paga lorda all’ora (€)', 'rate', j?.rate)}${inp('Colore', 'color', j?.color || COLORS[data.jobs.length % COLORS.length], 'color')}</div>
     <h2>Orario previsto</h2><div class="week">${GG.map((g, i) => dec(g, 's' + i, s[i])).join('')}</div>
-    <h2>Straordinari</h2><div class="row">${dec('Oltre ore al giorno', 'otDay', j?.otDay)}${dec('Oltre ore a settimana', 'otWeek', j?.otWeek)}</div><div class="row">${dec('Maggiorazione straord. %', 'otPct', j?.otPct)}${dec('Maggiorazione notte %', 'nightPct', j?.nightPct)}</div>
+    <h2>Straordinari</h2><div class="row">${dec('Oltre ore al giorno', 'otDay', j?.otDay)}${dec('Oltre ore a settimana', 'otWeek', j?.otWeek)}</div>${dec('Oltre ore al mese (contano anche ferie, malattia e permessi)', 'otMonth', j?.otMonth)}<div class="row">${dec('Maggiorazione straord. %', 'otPct', j?.otPct)}${dec('Maggiorazione notte %', 'nightPct', j?.nightPct)}</div>${dec('Maggiorazione domenica %', 'sunPct', j?.sunPct)}
+    <h2>Voci fisse al mese</h2><div class="row">${dec('Indennità (€)', 'allowance', j?.allowance)}${dec('Rata tredicesima (€)', 'thirteenth', j?.thirteenth)}</div>
     <h2>Pausa automatica</h2><div class="row">${dec('Se il turno supera (ore)', 'breakAfter', j?.breakAfter)}${dec('Togli (minuti)', 'breakMin', j?.breakMin)}</div>
     <h2>Ferie</h2>${dec('Giorni di ferie all’anno', 'vacDays', j?.vacDays)}<div class="row">${dec(`Rimaste da prima del ${y}`, 'carry', vac?.carry)}${dec(`Già usate nel ${y}, non segnate qui`, 'used', vac?.used)}</div>
     <h2>Netto</h2>${dec('Trattenute stimate %', 'taxPct', j?.taxPct)}`, (v) => {
     if (!v.name.trim()) return 'Scrivi il nome del lavoro.';
     const n = { archived: false, ...j, id: j?.id || uid(), name: v.name.trim(), color: v.color, schedule: GG.map((_, i) => Math.min(24, pos(v['s' + i]))) };
-    for (const k of ['rate', 'otDay', 'otWeek', 'otPct', 'nightPct', 'breakAfter', 'breakMin', 'vacDays']) n[k] = pos(v[k]);
+    for (const k of ['rate', 'otDay', 'otWeek', 'otPct', 'nightPct', 'breakAfter', 'breakMin', 'vacDays', 'otMonth', 'sunPct', 'allowance', 'thirteenth']) n[k] = pos(v[k]);
     n.vac = { ...j?.vac, [y]: { carry: pos(v.carry), used: pos(v.used) } };
     n.taxPct = Math.min(100, pos(v.taxPct));
     if (j) data.jobs[data.jobs.indexOf(j)] = n; else { data.jobs.push(n); data.lastJob = n.id; }
@@ -230,9 +232,10 @@ const rows = (s) => [...s.list, ...s.abs].sort((a, b) => a.date.localeCompare(b.
 function exportCsv() {
   const [f, t] = range(); const n = (x) => x.toFixed(2).replace('.', ','); const s = summary(data, f, t, ui.job);
   const q = (x) => { x = String(x); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
-  const out = [['Data', 'Giorno', 'Lavoro', 'Tipo', 'Entrata', 'Uscita', 'Pausa (min)', 'Ore', 'Straordinari', 'Notte', 'Extra', 'Lordo', 'Nota'],
-    ...rows(s).map((e) => e.start ? [dShort(e.date), GG[weekday(e.date)], job(e.job)?.name, 'Lavoro', hm(e.start), hm(e.end), e.breakMin, n(e.min / 60), n(e.ot / 60), n(e.night / 60), n(e.extra || 0), n(e.pay), e.note || '']
-      : [dShort(e.date), GG[weekday(e.date)], job(e.job)?.name, TYPES[e.type]?.label, '', '', '', n(e.hours), '', '', '', n(TYPES[e.type]?.paid ? e.hours * (job(e.job)?.rate || 0) : 0), ''])];
+  const out = [['Data', 'Giorno', 'Lavoro', 'Tipo', 'Entrata', 'Uscita', 'Pausa (min)', 'Ore', 'Straordinari', 'Notte', 'Domenica', 'Extra', 'Lordo', 'Nota'],
+    ...rows(s).map((e) => e.start ? [dShort(e.date), GG[weekday(e.date)], job(e.job)?.name, 'Lavoro', hm(e.start), hm(e.end), e.breakMin, n(e.min / 60), n(e.ot / 60), n(e.night / 60), n(e.sun / 60), n(e.extra || 0), n(e.pay), e.note || '']
+      : [dShort(e.date), GG[weekday(e.date)], job(e.job)?.name, TYPES[e.type]?.label, '', '', '', n(e.hours), '', '', '', '', n(TYPES[e.type]?.paid ? e.hours * (job(e.job)?.rate || 0) : 0), '']),
+    ...s.fixed.map((x) => [x.month.split('-').reverse().join('/'), '', job(x.job)?.name, 'Voci fisse del mese', '', '', '', '', '', '', '', '', n(x.amount), ''])];
   share(`ore_${f}_${t}.csv`, '\ufeff' + out.map((r) => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
 function exportPdf() {
@@ -241,7 +244,7 @@ function exportPdf() {
     cols: [{ label: 'Data', x: 40 }, { label: 'Lavoro', x: 118, max: 18 }, { label: 'Orario', x: 218, max: 18 }, { label: 'Pausa', x: 300 }, { label: 'Ore', x: 340 }, { label: 'Straord.', x: 387 }, { label: 'Lordo', x: 434 }, { label: 'Nota', x: 494, max: 13 }],
     rows: rows(s).map((e) => e.start ? [`${GG[weekday(e.date)]} ${dShort(e.date)}`, job(e.job)?.name, `${hm(e.start)} - ${hm(e.end)}`, e.breakMin || '', dur(e.min), e.ot ? dur(e.ot) : '', e.pay ? eur(e.pay).replace(/\u00a0/g, ' ') : '', e.note || '']
       : [`${GG[weekday(e.date)]} ${dShort(e.date)}`, job(e.job)?.name, TYPES[e.type]?.label, '', e.hours ? dur(e.hours * 60) : '', '', TYPES[e.type]?.paid && job(e.job)?.rate ? eur(e.hours * job(e.job).rate) : '', '']),
-    foot: [`Ore lavorate: ${dur(T.min)}`, `Straordinari: ${dur(T.ot)}`, ...(T.absMin ? [`Assenze: ${dur(T.absMin)}`] : []), ...(T.pay ? [`Totale lordo: ${eur(T.pay)}`] : [])] });
+    foot: [`Ore lavorate: ${dur(T.min)}`, `Straordinari: ${dur(T.ot)}`, ...(T.absMin ? [`Assenze: ${dur(T.absMin)}`] : []), ...(T.fixed ? [`Voci fisse del mese: ${eur(T.fixed)}`] : []), ...(T.pay ? [`Totale lordo: ${eur(T.pay)}`] : [])] });
   share(`ore_${f}_${t}.pdf`, pdf, 'application/pdf');
 }
 async function backup() {
